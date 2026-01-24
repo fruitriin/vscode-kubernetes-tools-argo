@@ -1261,6 +1261,7 @@
         "compile:view": "webpack --mode none --config src/components/logs/webpack.config.js",
         "watch": "webpack --mode development --watch",
         "test-compile": "tsc -p ./",
+        "pretest": "bash ./scripts/cleanup-test-processes.sh",
         "test": "npm run test-compile && node ./out/test/runTest.js",
         "package": "vsce package"
     },

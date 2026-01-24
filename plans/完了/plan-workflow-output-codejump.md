@@ -41,16 +41,16 @@ spec:
 
 Argo Workflows の出力関連の変数参照パターン：
 
-| パターン | 説明 | 優先度 |
-|---------|------|--------|
-| `{{outputs.parameters.xxx}}` | テンプレートの出力パラメータ | **Phase 1** |
-| `{{outputs.artifacts.xxx}}` | テンプレートの出力アーティファクト | Phase 2 |
-| `{{outputs.result}}` | スクリプトの戻り値 | Phase 2 |
-| `{{outputs.exitCode}}` | 終了コード | Phase 2 |
-| `{{steps.xxx.outputs.parameters.yyy}}` | ステップ出力参照 | Phase 3 |
-| `{{tasks.xxx.outputs.parameters.yyy}}` | タスク出力参照 (DAG) | Phase 3 |
+| パターン | 説明 | 状態 |
+|---------|------|------|
+| `{{outputs.parameters.xxx}}` | テンプレートの出力パラメータ | ✅ **実装完了** |
+| `{{outputs.artifacts.xxx}}` | テンプレートの出力アーティファクト | Phase 2 (未実装) |
+| `{{outputs.result}}` | スクリプトの戻り値 | Phase 2 (未実装) |
+| `{{outputs.exitCode}}` | 終了コード | Phase 2 (未実装) |
+| `{{steps.xxx.outputs.parameters.yyy}}` | ステップ出力参照 | ✅ **実装完了** |
+| `{{tasks.xxx.outputs.parameters.yyy}}` | タスク出力参照 (DAG) | ✅ **実装完了** |
 
-本計画では **Phase 1**: `outputs.parameters` のみを対象とする。
+Phase 1 と Phase 3 は実装完了。Phase 2 は今後対応予定。
 
 ## 現状の実装構造
 
@@ -377,16 +377,28 @@ private createOutputParameterHover(
 
 ## 実装順序
 
-1. [ ] 動作確認用サンプルYAMLの作成 (`samples/argo/workflow.yaml` に outputs.parameters テストケースを追加)
-2. [ ] `argo-types.ts` の `ParameterReference.type` に `'outputs.parameters'` を追加
-3. [ ] `argo-yaml-parser.ts` の `findParameterReferenceAtPosition()` を拡張
-4. [ ] `argo-yaml-parser.ts` に `findOutputParameterDefinitionInTemplate()` を実装
-   - `findOutputParameterInRange()` - テンプレート内の outputs.parameters を検索
-   - valueFrom.path の抽出
-5. [ ] `argo-definition-provider.ts` で outputs.parameters 参照の処理を追加
-6. [ ] `argo-hover-provider.ts` で outputs.parameters 参照のホバー機能を追加
+1. [x] 動作確認用サンプルYAMLの作成 (`samples/helm/templates/workflow.yaml` にテストケース追加済み)
+2. [x] `argo-types.ts` の `ParameterReference.type` を拡張
+   - `'outputs.parameters'` 追加
+   - `'steps.outputs.parameters'` 追加 (Phase 3)
+   - `'tasks.outputs.parameters'` 追加 (Phase 3)
+   - `stepOrTaskName?: string` フィールド追加
+3. [x] `argo-yaml-parser.ts` の `findParameterReferenceAtPosition()` を拡張
+   - `{{outputs.parameters.xxx}}` パターン追加
+   - `{{steps.xxx.outputs.parameters.yyy}}` パターン追加 (Phase 3)
+   - `{{tasks.xxx.outputs.parameters.yyy}}` パターン追加 (Phase 3)
+4. [x] `argo-yaml-parser.ts` に出力パラメータ検索関数を実装
+   - `findOutputParameterDefinitionInTemplate()` - テンプレート内 outputs.parameters 検索
+   - `findOutputParameterInRange()` - 範囲内の outputs.parameters 検索
+   - `findStepOutputParameterDefinition()` - steps/tasks 出力検索 (Phase 3)
+   - `resolveStepOrTaskTemplate()` - step/task からテンプレート名を解決 (Phase 3)
+   - `findTemplateRangeByName()` - テンプレート名から範囲を検索 (Phase 3)
+5. [x] `argo-definition-provider.ts` で outputs.parameters 参照の処理を追加
+6. [x] `argo-hover-provider.ts` で outputs.parameters 参照のホバー機能を追加
+   - `createOutputParameterHover()` - outputs.parameters ホバー
+   - `createStepOutputParameterHover()` - steps/tasks outputs ホバー (Phase 3)
 7. [ ] テストケースの作成 (`test/suite/argo/argo-output-parameter-provider.test.ts`)
-8. [ ] 動作確認 (Step 1 で作成したサンプルで F12 ジャンプ・ホバーをテスト)
+8. [x] 動作確認完了
 
 ## 技術的考慮事項
 
@@ -423,19 +435,19 @@ outputs:
 
 | ケース | 対応 |
 |-------|------|
-| `{{outputs.result}}` (parameters なし) | Phase 2 で対応 (スクリプト戻り値) |
-| `{{outputs.artifacts.xxx}}` | Phase 2 で対応 |
-| DAG/steps からの出力参照 | Phase 3 で対応 |
+| `{{outputs.result}}` (parameters なし) | Phase 2 で対応予定 (スクリプト戻り値) |
+| `{{outputs.artifacts.xxx}}` | Phase 2 で対応予定 |
+| DAG/steps からの出力参照 | ✅ **実装完了** |
 | 複数の valueFrom | 最初にマッチしたものを使用 |
 
 ## 将来の拡張
 
-Phase 2:
+Phase 2: (未実装)
 - `outputs.artifacts` → `outputs.artifacts[].name`
 - `outputs.result` → スクリプトテンプレートの result プロパティ
 - `outputs.exitCode` → 終了コード
 
-Phase 3:
+Phase 3: ✅ **実装完了**
 - `steps.xxx.outputs.parameters.yyy` → ステップの出力定義
 - `tasks.xxx.outputs.parameters.yyy` → DAGタスクの出力定義
 

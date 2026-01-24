@@ -29,7 +29,18 @@ npm run test                  # VS Code Extension Test Hostで実行
 - テストファイルは`test/suite/`に配置
 - VS Codeの"Extension Tests"起動設定でデバッグ可能
 
-**重要**: `npm run test` はClaude CodeのBashツールからは実行できない（macOSのVS Code Extension Test Hostの制限）。テスト実行が必要な場合は、ユーザーに直接ターミナルで実行するよう依頼すること。
+**テスト実行**: `npm run test` はClaude CodeのBashツールから正常に実行可能（2026-01-25検証済み）。フォアグラウンド・バックグラウンド両方で動作する。一部警告（Keychain lookup、node binary path）が表示されるが、テスト自体は正常に完了する。
+
+**プロセス競合の自動解決**: テスト実行前に`pretest`スクリプト（`scripts/cleanup-test-processes.sh`）が自動実行され、以下のコンフリクト可能性のあるプロセスをクリーンアップする：
+- webpack watchプロセス（`npm run watch`）
+- VS Code Extension Development Host
+- 古いElectron Extension Hostプロセス
+- 残留しているテストランナープロセス
+
+手動でクリーンアップが必要な場合：
+```bash
+bash ./scripts/cleanup-test-processes.sh
+```
 
 ## アーキテクチャ
 
