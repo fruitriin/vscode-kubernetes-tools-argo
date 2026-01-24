@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterWorkflowTemplate
+metadata:
+  name: cluster-hello-template
+spec:
+  templates:
+    - name: cluster-hello
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Hello from ClusterWorkflowTemplate!"]
+
+    - name: cluster-job
+      container:
+        image: alpine:latest
+        command: [sh, -c]
+        args: ["echo 'Running cluster job' && sleep 5"]

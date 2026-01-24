@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: scheduled-hello
+  namespace: argo
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Replace
+  workflowSpec:
+    entrypoint: main
+    templates:
+      - name: main
+        steps:
+          - - name: run-hello
+              template: scheduled-task
+          - - name: run-from-template
+              templateRef:
+                name: hello-world-template
+                template: goodbye
+
+      - name: scheduled-task
+        container:
+          image: alpine:latest
+          command: [sh, -c]
+          args: ["echo 'Scheduled run at $(date)'"]

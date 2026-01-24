@@ -91,6 +91,8 @@ import { setAssetContext } from './assets';
 import { fixOldInstalledBinaryPermissions } from './components/installer/fixwriteablebinaries';
 import { interpolateVariables } from './utils/interpolation';
 import { AKSProvider } from './components/cloudprovider/aksprovider';
+import { ArgoDefinitionProvider } from './argo/argo-definition-provider';
+import { ArgoTemplateIndex } from './argo/argo-template-index';
 
 let explainActive = false;
 let swaggerSpecPromise: Promise<explainer.SwaggerModel | undefined> | null = null;
@@ -170,6 +172,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<APIBro
     activeContextStatusBarItem.command = 'extension.vsKubernetesUseContext';
 
     minikube.checkUpgradeAvailable();
+
+    // Argo Workflow support
+    const argoTemplateIndex = new ArgoTemplateIndex();
+    const argoDefinitionProvider = new ArgoDefinitionProvider(argoTemplateIndex);
 
     const subscriptions = [
 
@@ -311,6 +317,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<APIBro
         // Code lenses
         vscode.languages.registerCodeLensProvider(HELM_REQ_MODE, new HelmRequirementsCodeLensProvider()),
 
+        // Argo Workflow template definition provider
+        argoTemplateIndex,
+        vscode.languages.registerDefinitionProvider(
+            { language: 'yaml', scheme: 'file' },
+            argoDefinitionProvider
+        ),
+        vscode.languages.registerDefinitionProvider(
+            { language: 'helm', scheme: 'file' },
+            argoDefinitionProvider
+        ),
+
         // Status bar
         portForwardStatusBarItem,
         activeNamespaceStatusBarItem,
@@ -323,6 +340,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<APIBro
     ];
 
     telemetry.invalidateClusterType(undefined, kubectl);
+
+    // Initialize Argo Workflow template index
+    argoTemplateIndex.initialize().catch((err) => {
+        console.error('Failed to initialize Argo template index:', err);
+    });
 
     await azureclusterprovider.init(clusterProviderRegistry, { shell: shell, fs: fs });
     await minikubeclusterprovider.init(clusterProviderRegistry, { shell: shell, minikube: minikube });

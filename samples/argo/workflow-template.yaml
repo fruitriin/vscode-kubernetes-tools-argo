@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: hello-world-template
+  namespace: argo
+spec:
+  templates:
+    - name: hello
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Hello, World!"]
+
+    - name: goodbye
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Goodbye!"]
+
+    - name: whalesay
+      container:
+        image: docker/whalesay:latest
+        command: [cowsay]
+        args: ["{{inputs.parameters.message}}"]
+      inputs:
+        parameters:
+          - name: message

@@ -1,0 +1,51 @@
+{{- if .Values.workflow.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: {{ include "argo-workflow-sample.fullname" . }}-
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "argo-workflow-sample.labels" . | nindent 4 }}
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      steps:
+        - - name: run-hello
+            template: local-task
+        - - name: run-from-template
+            templateRef:
+              name: {{ include "argo-workflow-sample.fullname" . }}
+              template: hello
+        - - name: run-whalesay
+            templateRef:
+              name: {{ include "argo-workflow-sample.fullname" . }}
+              template: whalesay
+            arguments:
+              parameters:
+                - name: message
+                  value: "Called from Workflow"
+        # templateRef with literal name - Go to Definition works here
+        - - name: run-echo
+            templateRef:
+              name: shared-templates
+              template: echo-message
+            arguments:
+              parameters:
+                - name: message
+                  value: "Hello from shared template!"
+        - - name: run-sleep
+            templateRef:
+              name: shared-templates
+              template: sleep
+            arguments:
+              parameters:
+                - name: duration
+                  value: "2"
+
+    - name: local-task
+      container:
+        image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
+        command: [echo]
+        args: ["Local task executed"]
+{{- end }}

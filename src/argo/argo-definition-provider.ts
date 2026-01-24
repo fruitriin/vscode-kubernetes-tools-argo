@@ -1,0 +1,99 @@
+import * as vscode from 'vscode';
+import {
+    isArgoWorkflowDocument,
+    findTemplateDefinitions,
+    findTemplateReferenceAtPosition
+} from './argo-yaml-parser';
+import { ArgoTemplateIndex } from './argo-template-index';
+
+/**
+ * Argo Workflow の template/templateRef に対する Go to Definition を提供
+ */
+export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
+    constructor(private templateIndex: ArgoTemplateIndex) {}
+
+    async provideDefinition(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        _token: vscode.CancellationToken
+    ): Promise<vscode.Definition | undefined> {
+        // Argo Workflow YAML でなければスキップ
+        if (!isArgoWorkflowDocument(document)) {
+            return undefined;
+        }
+
+        // カーソル位置のテンプレート参照を取得
+        const reference = findTemplateReferenceAtPosition(document, position);
+        if (!reference) {
+            return undefined;
+        }
+
+        // 直接参照 (template: xxx): 同一ファイル内のテンプレートを検索
+        if (reference.type === 'direct') {
+            return this.findDirectTemplateDefinition(document, reference.templateName);
+        }
+
+        // templateRef: ワークスペース内の WorkflowTemplate を検索
+        if (reference.type === 'templateRef' && reference.workflowTemplateName) {
+            return await this.findTemplateRefDefinition(
+                reference.workflowTemplateName,
+                reference.templateName,
+                reference.clusterScope ?? false
+            );
+        }
+
+        return undefined;
+    }
+
+    /**
+     * 同一ファイル内のテンプレート定義を検索
+     */
+    private findDirectTemplateDefinition(
+        document: vscode.TextDocument,
+        templateName: string
+    ): vscode.Location | undefined {
+        const definitions = findTemplateDefinitions(document);
+        const target = definitions.find(d => d.name === templateName);
+
+        if (target) {
+            return new vscode.Location(target.uri, target.range);
+        }
+
+        return undefined;
+    }
+
+    /**
+     * ワークスペース内の WorkflowTemplate のテンプレート定義を検索
+     */
+    private async findTemplateRefDefinition(
+        workflowTemplateName: string,
+        templateName: string,
+        clusterScope: boolean
+    ): Promise<vscode.Location | undefined> {
+        const template = await this.templateIndex.findTemplate(
+            workflowTemplateName,
+            templateName,
+            clusterScope
+        );
+
+        if (template) {
+            return new vscode.Location(template.uri, template.range);
+        }
+
+        // テンプレートが見つからない場合、WorkflowTemplate 自体にジャンプを試みる
+        const workflowTemplate = await this.templateIndex.findWorkflowTemplate(
+            workflowTemplateName,
+            clusterScope
+        );
+
+        if (workflowTemplate && workflowTemplate.templates.size > 0) {
+            // 最初のテンプレートの位置を返す（WorkflowTemplate のおおよその位置として）
+            const firstTemplate = workflowTemplate.templates.values().next().value;
+            if (firstTemplate) {
+                return new vscode.Location(firstTemplate.uri, firstTemplate.range);
+            }
+        }
+
+        return undefined;
+    }
+}

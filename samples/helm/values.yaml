@@ -1,0 +1,20 @@
+namespace: argo
+
+workflow:
+  enabled: true
+  image:
+    repository: alpine
+    tag: latest
+  schedule: "0 * * * *"
+  concurrencyPolicy: Replace
+
+workflowTemplate:
+  enabled: true
+  templates:
+    hello:
+      message: "Hello from Helm!"
+    whalesay:
+      image: docker/whalesay:latest
+
+clusterWorkflowTemplate:
+  enabled: false

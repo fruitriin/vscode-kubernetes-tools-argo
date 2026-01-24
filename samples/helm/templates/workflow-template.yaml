@@ -1,0 +1,64 @@
+{{- if .Values.workflowTemplate.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: {{ include "argo-workflow-sample.fullname" . }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "argo-workflow-sample.labels" . | nindent 4 }}
+spec:
+  templates:
+    - name: hello
+      container:
+        image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
+        command: [echo]
+        args: ["{{ .Values.workflowTemplate.templates.hello.message }}"]
+
+    - name: whalesay
+      container:
+        image: {{ .Values.workflowTemplate.templates.whalesay.image }}
+        command: [cowsay]
+        args: ["{{`{{inputs.parameters.message}}`}}"]
+      inputs:
+        parameters:
+          - name: message
+
+    - name: multi-step
+      steps:
+        - - name: step1
+            template: hello
+        - - name: step2
+            template: whalesay
+            arguments:
+              parameters:
+                - name: message
+                  value: "Step 2 completed"
+{{- end }}
+---
+# Literal-named WorkflowTemplate for testing Go to Definition with templateRef
+# This template has a static name (not Helm-templated) to enable IDE navigation
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: shared-templates
+  namespace: {{ .Values.namespace }}
+spec:
+  templates:
+    - name: echo-message
+      inputs:
+        parameters:
+          - name: message
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{`{{inputs.parameters.message}}`}}"]
+
+    - name: sleep
+      inputs:
+        parameters:
+          - name: duration
+            default: "5"
+      container:
+        image: alpine:latest
+        command: [sleep]
+        args: ["{{`{{inputs.parameters.duration}}`}}"]

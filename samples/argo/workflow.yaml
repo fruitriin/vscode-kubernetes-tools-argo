@@ -1,0 +1,73 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: hello-world-
+  namespace: argo
+spec:
+  entrypoint: main
+  templates:
+    # ローカルテンプレート定義
+    - name: main
+      steps:
+        - - name: step-hello
+            template: local-hello
+        - - name: step-from-template
+            templateRef:
+              name: hello-world-template
+              template: hello
+        - - name: step-from-cluster-template
+            templateRef:
+              name: cluster-hello-template
+              template: cluster-hello
+              clusterScope: true
+
+    - name: local-hello
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Hello from local template!"]
+
+---
+# DAGを使用したワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: dag-workflow-
+  namespace: argo
+spec:
+  entrypoint: dag-main
+  templates:
+    - name: dag-main
+      dag:
+        tasks:
+          - name: task-a
+            template: echo-task
+            arguments:
+              parameters:
+                - name: message
+                  value: "Task A"
+          - name: task-b
+            template: echo-task
+            dependencies: [task-a]
+            arguments:
+              parameters:
+                - name: message
+                  value: "Task B"
+          - name: task-c
+            templateRef:
+              name: hello-world-template
+              template: whalesay
+            dependencies: [task-a]
+            arguments:
+              parameters:
+                - name: message
+                  value: "Task C from templateRef"
+
+    - name: echo-task
+      inputs:
+        parameters:
+          - name: message
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{inputs.parameters.message}}"]
