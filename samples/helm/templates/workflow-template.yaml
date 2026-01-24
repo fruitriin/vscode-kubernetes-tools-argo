@@ -1,19 +1,40 @@
+# =============================================================================
+# WorkflowTemplate 定義 - ジャンプ先のターゲット
+# =============================================================================
+#
+# このファイルには2つの WorkflowTemplate があります:
+#
+# 1. {{ include "argo-workflow-sample.fullname" . }}
+#    → レンダリング後: "release-argo-workflow-sample"
+#    → helm template 実装で名前解決が必要
+#
+# 2. shared-templates (リテラル名)
+#    → テキストベースパーサーで動作
+# =============================================================================
+
 {{- if .Values.workflowTemplate.enabled }}
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
+  # ✅ Helm構文 - helm template でレンダリング後 "release-argo-workflow-sample" になる
   name: {{ include "argo-workflow-sample.fullname" . }}
   namespace: {{ .Values.namespace }}
   labels:
     {{- include "argo-workflow-sample.labels" . | nindent 4 }}
 spec:
   templates:
+    # -------------------------------------------------------------------------
+    # ✅ ジャンプ先: workflow.yaml の templateRef.template: hello から
+    # -------------------------------------------------------------------------
     - name: hello
       container:
         image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
         command: [echo]
         args: ["{{ .Values.workflowTemplate.templates.hello.message }}"]
 
+    # -------------------------------------------------------------------------
+    # ✅ ジャンプ先: workflow.yaml の templateRef.template: whalesay から
+    # -------------------------------------------------------------------------
     - name: whalesay
       container:
         image: {{ .Values.workflowTemplate.templates.whalesay.image }}
@@ -23,6 +44,10 @@ spec:
         parameters:
           - name: message
 
+    # -------------------------------------------------------------------------
+    # 同一ファイル内参照のテスト
+    # template: hello, template: whalesay は同一ファイル内で解決
+    # -------------------------------------------------------------------------
     - name: multi-step
       steps:
         - - name: step1
@@ -35,15 +60,20 @@ spec:
                   value: "Step 2 completed"
 {{- end }}
 ---
-# Literal-named WorkflowTemplate for testing Go to Definition with templateRef
-# This template has a static name (not Helm-templated) to enable IDE navigation
+# =============================================================================
+# リテラル名の WorkflowTemplate - テキストベースパーサーで動作
+# =============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
 metadata:
+  # ⚠️ リテラル名 - テキストベースパーサーで解決可能
   name: shared-templates
   namespace: {{ .Values.namespace }}
 spec:
   templates:
+    # -------------------------------------------------------------------------
+    # ⚠️ ジャンプ先: workflow.yaml の templateRef.template: echo-message から
+    # -------------------------------------------------------------------------
     - name: echo-message
       inputs:
         parameters:
@@ -53,6 +83,9 @@ spec:
         command: [echo]
         args: ["{{`{{inputs.parameters.message}}`}}"]
 
+    # -------------------------------------------------------------------------
+    # ⚠️ ジャンプ先: workflow.yaml の templateRef.template: sleep から
+    # -------------------------------------------------------------------------
     - name: sleep
       inputs:
         parameters:

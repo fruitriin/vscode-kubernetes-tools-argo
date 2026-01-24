@@ -315,3 +315,100 @@ spec:
 4. **堅牢性向上** - 正規表現の順序問題などのエッジケースが解消
 
 helm template アプローチにより、現在の「リテラル名のみ対応」から「すべてのHelm構文に対応」へ大幅に改善される。
+
+---
+
+## 実装進捗
+
+### フェーズ1: helm template 統合 ✅ 完了
+
+**実装日**: 2026-01-24
+
+#### 作成したファイル
+
+| ファイル | 行数 | 説明 |
+|---------|------|------|
+| [helm-chart-indexer.ts](src/argo/helm-chart-indexer.ts) | ~380行 | HelmChartIndexer クラス |
+| [helm-chart-indexer.test.ts](test/suite/argo/helm-chart-indexer.test.ts) | ~50行 | ユニットテスト |
+
+#### 変更したファイル
+
+| ファイル | 変更内容 |
+|---------|---------|
+| [argo-template-index.ts](src/argo/argo-template-index.ts) | HelmChartIndexer 統合、`findTemplateByName` 追加 |
+| [argo-definition-provider.ts](src/argo/argo-definition-provider.ts) | Helm テンプレート検出、`workflowTemplateName` undefined 対応 |
+| [argo-yaml-parser.ts](src/argo/argo-yaml-parser.ts) | Helm 構文を含む templateRef.name でも参照を返すよう修正 |
+
+#### 実装した機能
+
+1. **HelmChartIndexer クラス**
+   - `helm template` 実行 ✅
+   - `js-yaml` で標準 YAML パース ✅
+   - `# Source:` コメントからソースファイル特定 ✅
+   - ソースファイル内でテンプレート定義行を検索 ✅
+   - ファイル変更時の自動再インデックス ✅
+   - デバッグログ出力 ✅
+
+2. **ArgoTemplateIndex 拡張**
+   - `findTemplate`: Helm インデックス優先 → 通常インデックス ✅
+   - `findWorkflowTemplate`: 同上 ✅
+   - `findTemplateByName`: テンプレート名だけで検索（Helm 構文対応） ✅
+   - `indexHelmChartForFile`: オンデマンドインデックス ✅
+
+3. **検索フロー**
+   ```
+   templateRef 検出
+        ↓
+   workflowTemplateName が Helm 構文？
+        ├─ No → findTemplate(name, template, scope)
+        └─ Yes → findTemplateByName(template, scope)
+                      ↓
+              全 WorkflowTemplate を走査して template 名で検索
+   ```
+
+### フェーズ2: フォールバック強化 ✅ 完了
+
+1. **helm 存在チェック**: `ensureHelm(EnsureMode.Silent)` で確認 ✅
+2. **フォールバック処理**:
+   - helm がない → 既存テキストベースパーサー ✅
+   - helm template 失敗 → 既存テキストベースパーサー ✅
+
+### フェーズ3: .Values.xxx 静的解決 ⏸️ 未実装
+
+helm template アプローチで十分なため、現時点では不要。
+
+---
+
+## 動作確認
+
+### テスト用サンプル
+
+[samples/helm/templates/workflow.yaml](samples/helm/templates/workflow.yaml) にテストケースを記載:
+
+| テストケース | 期待動作 | 状態 |
+|-------------|---------|------|
+| `template: local-task` (直接参照) | 同一ファイル内ジャンプ | ⚠️ テキストベース |
+| `templateRef.name: {{ include ... }}` + `template: hello` | `workflow-template.yaml:29` へジャンプ | ✅ helm template |
+| `templateRef.name: shared-templates` + `template: echo-message` | `workflow-template.yaml:77` へジャンプ | ⚠️ テキストベース |
+
+### デバッグログ
+
+Developer Tools (Help > Toggle Developer Tools) で確認:
+
+```
+[HelmChartIndexer] indexChartForFile called with: /path/to/workflow.yaml
+[HelmChartIndexer] pickChartForFile found chart: /path/to/samples/helm
+[HelmChartIndexer] helm template succeeded, output length: 3456
+[HelmChartIndexer] Indexing WorkflowTemplate: release-argo-workflow-sample
+[HelmChartIndexer] Indexing WorkflowTemplate: shared-templates
+[HelmChartIndexer] findTemplateByName: { templateName: 'hello', clusterScope: false }
+[HelmChartIndexer] Found template by name: { key: 'WorkflowTemplate:release-argo-workflow-sample' }
+```
+
+---
+
+## 残課題
+
+1. **デバッグログの無効化**: リリース前に `DEBUG = false` に設定
+2. **設定項目の追加**: 計画書の設定項目は未実装
+3. **パフォーマンス測定**: 大規模チャートでの動作確認

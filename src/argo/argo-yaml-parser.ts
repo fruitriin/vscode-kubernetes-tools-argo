@@ -58,7 +58,7 @@ function isArgoWorkflowNode(node: yl.YamlNode): boolean {
  * 2. ファイルパスに '/templates/' を含む（Helm チャート構造）
  * 3. コンテンツに Helm 構文 '{{' を含む
  */
-function isHelmTemplate(document: vscode.TextDocument): boolean {
+export function isHelmTemplate(document: vscode.TextDocument): boolean {
     const filePath = document.uri.fsPath;
     const languageId = document.languageId;
 
@@ -332,11 +332,15 @@ function findTemplateReferenceByText(
                 // カーソルに最も近いtemplateRefブロックを探す
                 const templateRefResult = extractNearestTemplateRef(textBefore);
 
-                if (templateRefResult && templateRefResult.name && !templateRefResult.name.includes('{{')) {
+                if (templateRefResult && templateRefResult.name) {
+                    // Helm構文を含む場合でも返す（helm template でレンダリング後の名前で検索可能）
+                    // workflowTemplateName が undefined の場合、HelmChartIndexer で template 名だけで検索する
+                    const hasHelmSyntax = templateRefResult.name.includes('{{');
                     return {
                         type: 'templateRef',
                         templateName,
-                        workflowTemplateName: templateRefResult.name,
+                        // Helm構文を含む場合は undefined にして、template名だけで検索させる
+                        workflowTemplateName: hasHelmSyntax ? undefined : templateRefResult.name,
                         clusterScope: templateRefResult.clusterScope,
                         range: new vscode.Range(
                             document.positionAt(templateStartOffset),
@@ -344,7 +348,6 @@ function findTemplateReferenceByText(
                         )
                     };
                 }
-                // Helmテンプレート構文がある場合はジャンプ不可（実行時まで名前が確定しない）
                 return undefined;
             } else {
                 return {

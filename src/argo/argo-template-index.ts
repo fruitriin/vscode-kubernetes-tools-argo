@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { TemplateDefinition, ArgoWorkflowKind, IndexedWorkflowTemplate } from './argo-types';
 import { isArgoWorkflowDocument, findTemplateDefinitions } from './argo-yaml-parser';
+import { HelmChartIndexer } from './helm-chart-indexer';
 
 /**
  * ワークスペース内の WorkflowTemplate/ClusterWorkflowTemplate をインデックスし、
@@ -11,6 +12,11 @@ export class ArgoTemplateIndex implements vscode.Disposable {
     private watcher: vscode.FileSystemWatcher | undefined;
     private disposables: vscode.Disposable[] = [];
     private initialized = false;
+    private helmIndexer: HelmChartIndexer;
+
+    constructor() {
+        this.helmIndexer = new HelmChartIndexer();
+    }
 
     /**
      * インデックスを初期化し、ファイル監視を開始
@@ -76,8 +82,11 @@ export class ArgoTemplateIndex implements vscode.Disposable {
 
                 indexed.templates.set(def.name, def);
             }
-        } catch {
-            // ファイルの読み込みに失敗した場合は無視
+        } catch (err) {
+            vscode.window.showWarningMessage(
+                `Failed to index Argo Workflow file: ${uri.fsPath}`
+            );
+            console.error('Failed to index file:', uri.fsPath, err);
         }
     }
 
@@ -123,6 +132,13 @@ export class ArgoTemplateIndex implements vscode.Disposable {
             await this.initialize();
         }
 
+        // 1. まず Helm レンダリング済みインデックスから検索
+        const helmResult = this.helmIndexer.findTemplate(workflowTemplateName, templateName, clusterScope);
+        if (helmResult) {
+            return helmResult;
+        }
+
+        // 2. フォールバック: 通常のインデックス
         const kind: ArgoWorkflowKind = clusterScope ? 'ClusterWorkflowTemplate' : 'WorkflowTemplate';
         const key = this.makeKey(workflowTemplateName, kind);
 
@@ -145,10 +161,56 @@ export class ArgoTemplateIndex implements vscode.Disposable {
             await this.initialize();
         }
 
+        // 1. まず Helm レンダリング済みインデックスから検索
+        const helmResult = this.helmIndexer.findWorkflowTemplate(workflowTemplateName, clusterScope);
+        if (helmResult) {
+            return helmResult;
+        }
+
+        // 2. フォールバック: 通常のインデックス
         const kind: ArgoWorkflowKind = clusterScope ? 'ClusterWorkflowTemplate' : 'WorkflowTemplate';
         const key = this.makeKey(workflowTemplateName, kind);
 
         return this.index.get(key);
+    }
+
+    /**
+     * ファイルが属する Helm チャートをインデックス
+     */
+    async indexHelmChartForFile(filePath: string): Promise<void> {
+        await this.helmIndexer.indexChartForFile(filePath);
+    }
+
+    /**
+     * テンプレート名だけで検索（WorkflowTemplate 名が不明な場合）
+     * Helm 構文で WorkflowTemplate 名が確定しない場合に使用
+     */
+    async findTemplateByName(
+        templateName: string,
+        clusterScope: boolean
+    ): Promise<TemplateDefinition | undefined> {
+        if (!this.initialized) {
+            await this.initialize();
+        }
+
+        // HelmChartIndexer から検索
+        const helmResult = this.helmIndexer.findTemplateByName(templateName, clusterScope);
+        if (helmResult) {
+            return helmResult;
+        }
+
+        // 通常のインデックスから検索（すべての WorkflowTemplate を走査）
+        const kind = clusterScope ? 'ClusterWorkflowTemplate' : 'WorkflowTemplate';
+        for (const [key, indexed] of this.index.entries()) {
+            if (key.startsWith(`${kind}:`)) {
+                const template = indexed.templates.get(templateName);
+                if (template) {
+                    return template;
+                }
+            }
+        }
+
+        return undefined;
     }
 
     /**
@@ -163,6 +225,7 @@ export class ArgoTemplateIndex implements vscode.Disposable {
      */
     dispose(): void {
         this.disposables.forEach(d => d.dispose());
+        this.helmIndexer.dispose();
         this.index.clear();
     }
 }

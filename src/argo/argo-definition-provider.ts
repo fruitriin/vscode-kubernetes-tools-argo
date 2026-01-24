@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import {
     isArgoWorkflowDocument,
+    isHelmTemplate,
     findTemplateDefinitions,
     findTemplateReferenceAtPosition
 } from './argo-yaml-parser';
@@ -22,6 +23,11 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             return undefined;
         }
 
+        // Helm テンプレートファイルの場合、チャートをインデックス
+        if (isHelmTemplate(document)) {
+            await this.templateIndex.indexHelmChartForFile(document.uri.fsPath);
+        }
+
         // カーソル位置のテンプレート参照を取得
         const reference = findTemplateReferenceAtPosition(document, position);
         if (!reference) {
@@ -34,9 +40,9 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
         }
 
         // templateRef: ワークスペース内の WorkflowTemplate を検索
-        if (reference.type === 'templateRef' && reference.workflowTemplateName) {
+        if (reference.type === 'templateRef') {
             return await this.findTemplateRefDefinition(
-                reference.workflowTemplateName,
+                reference.workflowTemplateName,  // undefined の場合は template 名だけで検索
                 reference.templateName,
                 reference.clusterScope ?? false
             );
@@ -64,12 +70,23 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
 
     /**
      * ワークスペース内の WorkflowTemplate のテンプレート定義を検索
+     * @param workflowTemplateName WorkflowTemplate 名。undefined の場合はテンプレート名だけで検索
      */
     private async findTemplateRefDefinition(
-        workflowTemplateName: string,
+        workflowTemplateName: string | undefined,
         templateName: string,
         clusterScope: boolean
     ): Promise<vscode.Location | undefined> {
+        // workflowTemplateName が undefined の場合（Helm 構文で名前が確定しない場合）
+        // HelmChartIndexer からテンプレート名だけで検索
+        if (!workflowTemplateName) {
+            const template = await this.templateIndex.findTemplateByName(templateName, clusterScope);
+            if (template) {
+                return new vscode.Location(template.uri, template.range);
+            }
+            return undefined;
+        }
+
         const template = await this.templateIndex.findTemplate(
             workflowTemplateName,
             templateName,
