@@ -7,8 +7,13 @@ import {
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate
 } from './argo-yaml-parser';
+import {
+    findHelmValuesReferenceAtPosition,
+    findValuesYamlForTemplate,
+    findValuesDefinition
+} from './helm-values-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
-import { TemplateReference, ParameterReference } from './argo-types';
+import { TemplateReference, ParameterReference, HelmValuesReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対するホバー情報を提供
@@ -26,9 +31,16 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
             return undefined;
         }
 
-        // Helm テンプレートファイルの場合、チャートをインデックス
+        // Helm テンプレートファイルの場合
         if (isHelmTemplate(document)) {
+            // チャートをインデックス
             await this.templateIndex.indexHelmChartForFile(document.uri.fsPath);
+
+            // 0. Helm Values 参照をチェック ({{ .Values.xxx }})
+            const valuesRef = findHelmValuesReferenceAtPosition(document, position);
+            if (valuesRef) {
+                return await this.createValuesHover(document, valuesRef);
+            }
         }
 
         // 1. パラメータ参照をチェック ({{inputs.parameters.xxx}})
@@ -226,5 +238,60 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         }
 
         return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * Helm Values 参照 ({{ .Values.xxx }}) のホバー内容を生成
+     */
+    private async createValuesHover(
+        document: vscode.TextDocument,
+        valuesRef: HelmValuesReference
+    ): Promise<vscode.Hover> {
+        const valuesUri = await findValuesYamlForTemplate(document.uri.fsPath);
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Helm Value**\n\n`);
+        md.appendMarkdown(`\`.Values.${valuesRef.path}\`\n\n`);
+
+        if (!valuesUri) {
+            md.appendMarkdown(`*values.yaml not found*`);
+            return new vscode.Hover(md, valuesRef.range);
+        }
+
+        let valuesDoc: vscode.TextDocument;
+        try {
+            valuesDoc = await vscode.workspace.openTextDocument(valuesUri);
+        } catch {
+            md.appendMarkdown(`*Failed to read values.yaml*`);
+            return new vscode.Hover(md, valuesRef.range);
+        }
+        const definition = findValuesDefinition(valuesDoc, valuesRef.pathParts);
+
+        if (definition) {
+            // コメント説明
+            if (definition.aboveComment) {
+                md.appendMarkdown(`${definition.aboveComment}\n\n`);
+            }
+            if (definition.inlineComment) {
+                md.appendMarkdown(`*${definition.inlineComment}*\n\n`);
+            }
+
+            // 値の表示
+            md.appendMarkdown(`**Value** (\`${definition.valueType}\`):\n`);
+            if (definition.valueType === 'object' || definition.valueType === 'array') {
+                md.appendCodeblock(definition.value, 'yaml');
+            } else {
+                md.appendMarkdown(`\`${definition.value}\`\n\n`);
+            }
+
+            // 定義場所
+            const relativePath = vscode.workspace.asRelativePath(definition.uri);
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\n[${relativePath}:${lineNumber}](${definition.uri.toString()}#L${lineNumber})`);
+        } else {
+            md.appendMarkdown(`*Key not found in values.yaml*`);
+        }
+
+        return new vscode.Hover(md, valuesRef.range);
     }
 }

@@ -92,3 +92,37 @@ export interface IndexedWorkflowTemplate {
     /** テンプレート名 → 定義 のマップ */
     templates: Map<string, TemplateDefinition>;
 }
+
+/**
+ * Helm Values 参照の情報
+ */
+export interface HelmValuesReference {
+    /** 参照パス (例: "workflow.image.repository") */
+    path: string;
+    /** パス配列 (例: ["workflow", "image", "repository"]) */
+    pathParts: string[];
+    /** 参照の位置 (パス部分) */
+    range: vscode.Range;
+}
+
+/**
+ * Helm Values 定義の情報
+ */
+export interface HelmValuesDefinition {
+    /** キー名 */
+    key: string;
+    /** 完全パス */
+    fullPath: string;
+    /** 値 (YAML 表現) */
+    value: string;
+    /** 値の型 (string, number, boolean, object, array) */
+    valueType: 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null';
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}

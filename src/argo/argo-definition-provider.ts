@@ -7,7 +7,13 @@ import {
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate
 } from './argo-yaml-parser';
+import {
+    findHelmValuesReferenceAtPosition,
+    findValuesYamlForTemplate,
+    findValuesDefinition
+} from './helm-values-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
+import { HelmValuesReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対する Go to Definition を提供
@@ -25,9 +31,16 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             return undefined;
         }
 
-        // Helm テンプレートファイルの場合、チャートをインデックス
+        // Helm テンプレートファイルの場合
         if (isHelmTemplate(document)) {
+            // チャートをインデックス
             await this.templateIndex.indexHelmChartForFile(document.uri.fsPath);
+
+            // 0. Helm Values 参照をチェック ({{ .Values.xxx }})
+            const valuesRef = findHelmValuesReferenceAtPosition(document, position);
+            if (valuesRef) {
+                return await this.findHelmValuesDefinition(document, valuesRef);
+            }
         }
 
         // 1. パラメータ参照をチェック ({{inputs.parameters.xxx}})
@@ -123,6 +136,34 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             if (firstTemplate) {
                 return new vscode.Location(firstTemplate.uri, firstTemplate.range);
             }
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Helm Values 参照から values.yaml 内の定義を検索
+     */
+    private async findHelmValuesDefinition(
+        document: vscode.TextDocument,
+        valuesRef: HelmValuesReference
+    ): Promise<vscode.Location | undefined> {
+        // 対応する values.yaml を見つける
+        const valuesUri = await findValuesYamlForTemplate(document.uri.fsPath);
+        if (!valuesUri) {
+            return undefined;
+        }
+
+        // values.yaml を読み込んで定義を検索
+        try {
+            const valuesDoc = await vscode.workspace.openTextDocument(valuesUri);
+            const definition = findValuesDefinition(valuesDoc, valuesRef.pathParts);
+
+            if (definition) {
+                return new vscode.Location(definition.uri, definition.range);
+            }
+        } catch {
+            // ファイル読み込み失敗時は無視
         }
 
         return undefined;

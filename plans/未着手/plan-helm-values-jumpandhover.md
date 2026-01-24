@@ -408,16 +408,16 @@ clusterWorkflowTemplate:
 
 ## 実装順序
 
-1. [ ] 動作確認用サンプルの更新 (`samples/helm/values.yaml` にコメントを追加)
-2. [ ] `argo-types.ts` に `HelmValuesReference`, `HelmValuesDefinition` 型を追加
-3. [ ] `helm-values-parser.ts` を新規作成
-   - `findHelmValuesReferenceAtPosition()` - カーソル位置の Values 参照を検出
-   - `findValuesYamlForTemplate()` - テンプレートに対応する values.yaml を検索
-   - `findValuesDefinition()` - values.yaml 内のキー定義を検索
-   - `parseYamlValue()` - 値の型と内容を解析
-   - `extractKeyComments()` - キーに付随するコメントを抽出
-4. [ ] `argo-definition-provider.ts` で Values 参照の処理を追加
-5. [ ] `argo-hover-provider.ts` で Values 参照のホバー機能を追加
+1. [x] 動作確認用サンプルの更新 (`samples/helm/values.yaml` にコメントを追加)
+2. [x] `argo-types.ts` に `HelmValuesReference`, `HelmValuesDefinition` 型を追加
+3. [x] `helm-values-parser.ts` を新規作成
+   - [x] `findHelmValuesReferenceAtPosition()` - カーソル位置の Values 参照を検出
+   - [x] `findValuesYamlForTemplate()` - テンプレートに対応する values.yaml を検索
+   - [x] `findValuesDefinition()` - values.yaml 内のキー定義を検索
+   - [x] `parseYamlValue()` - 値の型と内容を解析
+   - [x] `extractKeyComments()` - キーに付随するコメントを抽出
+4. [x] `argo-definition-provider.ts` で Values 参照の処理を追加
+5. [x] `argo-hover-provider.ts` で Values 参照のホバー機能を追加
 6. [ ] テストケースの作成 (`test/suite/helm/helm-values-provider.test.ts`)
 7. [ ] 動作確認 (Step 1 で作成したサンプルで F12 ジャンプ・ホバーをテスト)
 

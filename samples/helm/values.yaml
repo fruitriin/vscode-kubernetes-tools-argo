@@ -1,10 +1,14 @@
-namespace: argo
+# デプロイ先の Namespace
+namespace: argo  # K8s namespace
 
 workflow:
+  # ワークフローの有効/無効
   enabled: true
   image:
-    repository: alpine
+    # コンテナイメージ
+    repository: alpine  # Docker Hub のイメージ
     tag: latest
+  # CronWorkflow のスケジュール
   schedule: "0 * * * *"
   concurrencyPolicy: Replace
 
