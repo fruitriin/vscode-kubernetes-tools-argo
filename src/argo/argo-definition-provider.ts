@@ -3,7 +3,9 @@ import {
     isArgoWorkflowDocument,
     isHelmTemplate,
     findTemplateDefinitions,
-    findTemplateReferenceAtPosition
+    findTemplateReferenceAtPosition,
+    findParameterReferenceAtPosition,
+    findParameterDefinitionInTemplate
 } from './argo-yaml-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
 
@@ -28,7 +30,19 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             await this.templateIndex.indexHelmChartForFile(document.uri.fsPath);
         }
 
-        // カーソル位置のテンプレート参照を取得
+        // 1. パラメータ参照をチェック ({{inputs.parameters.xxx}})
+        const paramRef = findParameterReferenceAtPosition(document, position);
+        if (paramRef) {
+            const definition = findParameterDefinitionInTemplate(
+                document, position, paramRef.parameterName
+            );
+            if (definition) {
+                return new vscode.Location(definition.uri, definition.range);
+            }
+            return undefined;
+        }
+
+        // 2. テンプレート参照をチェック
         const reference = findTemplateReferenceAtPosition(document, position);
         if (!reference) {
             return undefined;

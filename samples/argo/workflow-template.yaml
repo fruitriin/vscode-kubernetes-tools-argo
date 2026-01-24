@@ -24,4 +24,6 @@ spec:
         args: ["{{inputs.parameters.message}}"]
       inputs:
         parameters:
-          - name: message
+         # 上のメッセージ
+          - name: message #メッセージ！
+

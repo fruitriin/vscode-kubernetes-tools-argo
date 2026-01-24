@@ -23,6 +23,10 @@ export interface TemplateDefinition {
     kind: ArgoWorkflowKind;
     /** WorkflowTemplate/ClusterWorkflowTemplate の metadata.name */
     workflowName?: string;
+    /** テンプレートの上のコメント (あれば) */
+    aboveComment?: string;
+    /** テンプレートの行末コメント (あれば) */
+    inlineComment?: string;
 }
 
 /**
@@ -39,6 +43,40 @@ export interface TemplateReference {
     clusterScope?: boolean;
     /** 参照の位置 */
     range: vscode.Range;
+}
+
+/**
+ * パラメータ参照の情報
+ */
+export interface ParameterReference {
+    /** 参照タイプ */
+    type: 'inputs.parameters';  // 将来: 'inputs.artifacts' | 'workflow.parameters' 等
+    /** パラメータ名 */
+    parameterName: string;
+    /** 参照の位置 (パラメータ名部分) */
+    range: vscode.Range;
+}
+
+/**
+ * パラメータ定義の情報
+ */
+export interface ParameterDefinition {
+    /** パラメータ名 */
+    name: string;
+    /** デフォルト値 (あれば) */
+    value?: string;
+    /** デフォルト値の上のコメント (あれば) */
+    valueAboveComment?: string;
+    /** デフォルト値の行末コメント (あれば) */
+    valueInlineComment?: string;
+    /** パラメータの上のコメント (あれば) */
+    aboveComment?: string;
+    /** パラメータの行末コメント (あれば) */
+    inlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
 }
 
 /**

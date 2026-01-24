@@ -26,7 +26,7 @@ spec:
     # -------------------------------------------------------------------------
     # ✅ ジャンプ先: workflow.yaml の templateRef.template: hello から
     # -------------------------------------------------------------------------
-    - name: hello
+    - name: hello # inline comment
       container:
         image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
         command: [echo]
@@ -35,7 +35,7 @@ spec:
     # -------------------------------------------------------------------------
     # ✅ ジャンプ先: workflow.yaml の templateRef.template: whalesay から
     # -------------------------------------------------------------------------
-    - name: whalesay
+    - name: whalesay # inline comment
       container:
         image: {{ .Values.workflowTemplate.templates.whalesay.image }}
         command: [cowsay]

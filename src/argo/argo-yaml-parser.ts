@@ -1,6 +1,16 @@
 import * as vscode from 'vscode';
 import * as yl from '../yaml-support/yaml-locator';
-import { TemplateDefinition, TemplateReference, ArgoWorkflowKind } from './argo-types';
+import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition } from './argo-types';
+
+/** デバッグログを有効にするフラグ（開発時のみ true に設定） */
+const DEBUG_ARGO_PARSER = false;
+
+/** デバッグログ出力（DEBUG_ARGO_PARSER が true の場合のみ出力） */
+function debugLog(message: string, ...args: unknown[]): void {
+    if (DEBUG_ARGO_PARSER) {
+        console.log(message, ...args);
+    }
+}
 
 const ARGO_API_GROUP = 'argoproj.io';
 const ARGO_WORKFLOW_KINDS: ArgoWorkflowKind[] = [
@@ -114,6 +124,9 @@ export function findTemplateDefinitions(document: vscode.TextDocument): Template
             const templatesNode = findTemplatesNode(rootNode);
 
             if (templatesNode && yl.isSequence(templatesNode)) {
+                const text = document.getText();
+                const lines = text.split('\n');
+
                 for (const templateNode of templatesNode.items) {
                     if (!yl.isMapping(templateNode)) {
                         continue;
@@ -121,15 +134,23 @@ export function findTemplateDefinitions(document: vscode.TextDocument): Template
 
                     const nameMapping = templateNode.mappings.find(m => m.key.raw === 'name');
                     if (nameMapping && nameMapping.value) {
+                        const namePosition = document.positionAt(nameMapping.value.startPosition);
+                        const lineNum = namePosition.line;
+
+                        // コメントを抽出
+                        const comments = extractTemplateComments(lines, lineNum);
+
                         definitions.push({
                             name: nameMapping.value.raw,
                             range: new vscode.Range(
-                                document.positionAt(nameMapping.value.startPosition),
+                                namePosition,
                                 document.positionAt(nameMapping.value.endPosition)
                             ),
                             uri: document.uri,
                             kind,
-                            workflowName
+                            workflowName,
+                            aboveComment: comments.aboveComment,
+                            inlineComment: comments.inlineComment
                         });
                     }
                 }
@@ -490,6 +511,9 @@ function findTemplateDefinitionsByText(document: vscode.TextDocument): TemplateD
                     const templateName = templateNameMatch[2];
                     const nameStart = line.indexOf(templateName);
 
+                    // コメントを抽出
+                    const comments = extractTemplateComments(lines, lineNum);
+
                     definitions.push({
                         name: templateName,
                         range: new vscode.Range(
@@ -498,7 +522,9 @@ function findTemplateDefinitionsByText(document: vscode.TextDocument): TemplateD
                         ),
                         uri: document.uri,
                         kind: currentKind ?? 'Workflow',
-                        workflowName: currentWorkflowName
+                        workflowName: currentWorkflowName,
+                        aboveComment: comments.aboveComment,
+                        inlineComment: comments.inlineComment
                     });
                 }
             }
@@ -555,4 +581,428 @@ function findTemplatesNode(root: yl.YamlMap): yl.YamlNode | undefined {
     }
 
     return templatesMapping?.value;
+}
+
+/**
+ * カーソル位置がパラメータ参照 ({{inputs.parameters.xxx}}) 内にあるか検出
+ */
+export function findParameterReferenceAtPosition(
+    document: vscode.TextDocument,
+    position: vscode.Position
+): ParameterReference | undefined {
+    const line = document.lineAt(position.line).text;
+    const offset = position.character;
+
+    debugLog('[findParameterReferenceAtPosition] line:', position.line, 'char:', offset);
+    debugLog('[findParameterReferenceAtPosition] text:', line);
+
+    // 正規表現: {{inputs.parameters.パラメータ名}}
+    // パラメータ名部分にカーソルがあるか確認
+    const regex = /\{\{inputs\.parameters\.([\w-]+)\}\}/g;
+    let match;
+    while ((match = regex.exec(line)) !== null) {
+        const paramName = match[1];
+        const paramStart = match.index + '{{inputs.parameters.'.length;
+        const paramEnd = paramStart + paramName.length;
+
+        debugLog('[findParameterReferenceAtPosition] match:', paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
+
+        if (offset >= paramStart && offset <= paramEnd) {
+            return {
+                type: 'inputs.parameters',
+                parameterName: paramName,
+                range: new vscode.Range(
+                    position.line, paramStart,
+                    position.line, paramEnd
+                )
+            };
+        }
+    }
+    return undefined;
+}
+
+/**
+ * カーソル位置を含むテンプレート内から、指定名のパラメータ定義を検索
+ */
+export function findParameterDefinitionInTemplate(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    parameterName: string
+): ParameterDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[findParameterDefinitionInTemplate] parameterName:', parameterName, 'cursorLine:', position.line);
+
+    // 1. カーソル位置を含むテンプレートの範囲を特定
+    const templateRange = findContainingTemplateRange(lines, position.line);
+    debugLog('[findParameterDefinitionInTemplate] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    // 2. そのテンプレート内の inputs.parameters[] を検索
+    const result = findParameterInRange(document, lines, templateRange, parameterName);
+    debugLog('[findParameterDefinitionInTemplate] result:', result);
+    return result;
+}
+
+/**
+ * 指定行を含むテンプレートの範囲 (開始行, 終了行) を返す
+ */
+function findContainingTemplateRange(
+    lines: string[],
+    cursorLine: number
+): { start: number; end: number } | undefined {
+    // まず templates: セクションを見つけてそのインデントを取得
+    let templatesLine = -1;
+    let templatesIndent = 0;
+
+    for (let i = cursorLine; i >= 0; i--) {
+        const line = lines[i];
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            break;
+        }
+
+        const templatesMatch = line.match(/^(\s*)templates:/);
+        if (templatesMatch) {
+            templatesLine = i;
+            templatesIndent = templatesMatch[1].length;
+            break;
+        }
+    }
+
+    if (templatesLine === -1) {
+        debugLog('[findContainingTemplateRange] templates: not found');
+        return undefined;
+    }
+
+    // テンプレート定義のインデント: templates: のインデント + 2〜4
+    // (例: templates: が 2 なら、- name: は 4〜6)
+    const expectedTemplateIndent = templatesIndent + 4;
+
+    debugLog('[findContainingTemplateRange] templatesLine:', templatesLine, 'templatesIndent:', templatesIndent, 'expectedTemplateIndent:', expectedTemplateIndent);
+
+    // カーソル位置から上方向に走査してテンプレート定義を探す
+    let templateStartLine = -1;
+
+    for (let i = cursorLine; i > templatesLine; i--) {
+        const line = lines[i];
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            break;
+        }
+
+        // テンプレート定義の開始 (- name: xxx) を検出
+        const templateNameMatch = line.match(/^(\s*)-\s*name:\s*[\w-]+/);
+        if (templateNameMatch) {
+            const indent = templateNameMatch[1].length;
+            // templates: 直下のテンプレート定義のみマッチ (インデント許容範囲: ±2)
+            if (Math.abs(indent - expectedTemplateIndent) <= 2) {
+                templateStartLine = i;
+                debugLog('[findContainingTemplateRange] found template at line:', i, 'indent:', indent);
+                break;
+            }
+        }
+    }
+
+    if (templateStartLine === -1) {
+        debugLog('[findContainingTemplateRange] template definition not found');
+        return undefined;
+    }
+
+    // テンプレート終了行を探す (下方向に走査)
+    const templateIndent = getIndent(lines[templateStartLine]);
+    let templateEndLine = lines.length - 1;
+
+    for (let i = templateStartLine + 1; i < lines.length; i++) {
+        const line = lines[i];
+
+        // 空行はスキップ
+        if (!line.trim()) {
+            continue;
+        }
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            templateEndLine = i - 1;
+            break;
+        }
+
+        // 同じまたは浅いインデントで新しいテンプレート定義が始まったら終了
+        const currentIndent = getIndent(line);
+        if (currentIndent <= templateIndent && line.match(/^\s*-\s*name:/)) {
+            templateEndLine = i - 1;
+            break;
+        }
+    }
+
+    debugLog('[findContainingTemplateRange] result:', { start: templateStartLine, end: templateEndLine });
+    return { start: templateStartLine, end: templateEndLine };
+}
+
+/**
+ * 行のインデントを取得
+ */
+function getIndent(line: string): number {
+    const match = line.match(/^(\s*)/);
+    return match ? match[1].length : 0;
+}
+
+/**
+ * 指定範囲内からパラメータ定義を検索
+ */
+function findParameterInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number },
+    parameterName: string
+): ParameterDefinition | undefined {
+    let inInputsSection = false;
+    let inParametersSection = false;
+    let inputsIndent = 0;
+    let parametersIndent = 0;
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // inputs: セクションの検出
+        if (line.match(/^\s*inputs:/)) {
+            inInputsSection = true;
+            inputsIndent = currentIndent;
+            inParametersSection = false;
+            continue;
+        }
+
+        // inputs セクション外に出た
+        if (inInputsSection && line.trim() && currentIndent <= inputsIndent && !line.match(/^\s*inputs:/)) {
+            inInputsSection = false;
+            inParametersSection = false;
+        }
+
+        // parameters: セクションの検出
+        if (inInputsSection && line.match(/^\s*parameters:/)) {
+            inParametersSection = true;
+            parametersIndent = currentIndent;
+            continue;
+        }
+
+        // parameters セクション外に出た
+        if (inParametersSection && line.trim() && currentIndent <= parametersIndent && !line.match(/^\s*parameters:/)) {
+            inParametersSection = false;
+        }
+
+        // パラメータ定義の検出 (- name: xxx)
+        if (inParametersSection) {
+            const paramMatch = line.match(/^\s*-\s*name:\s*([\w-]+)/);
+            if (paramMatch && paramMatch[1] === parameterName) {
+                const nameStart = line.indexOf(parameterName);
+
+                // パラメータのコメントを抽出（上/行末を分離）
+                const paramComments = extractParameterDescription(lines, lineNum, range.start);
+
+                // value を探す (次の行以降)
+                let value: string | undefined;
+                let valueAboveComment: string | undefined;
+                let valueInlineComment: string | undefined;
+                const paramIndent = getIndent(line);
+                for (let j = lineNum + 1; j <= range.end; j++) {
+                    const nextLine = lines[j];
+                    const nextIndent = getIndent(nextLine);
+
+                    // 空行はスキップ
+                    if (!nextLine.trim()) {
+                        continue;
+                    }
+
+                    // インデントが浅くなったらパラメータ定義の終わり
+                    if (nextIndent <= paramIndent) {
+                        break;
+                    }
+
+                    // value: を検出
+                    const valueMatch = nextLine.match(/^\s*value:\s*(.+)/);
+                    if (valueMatch) {
+                        value = valueMatch[1].trim();
+                        // 行末コメントを分離
+                        const valueCommentMatch = value.match(/^(.+?)\s*#\s*(.+)$/);
+                        if (valueCommentMatch) {
+                            value = valueCommentMatch[1].trim();
+                            valueInlineComment = valueCommentMatch[2].trim();
+                        }
+                        // 引用符を除去
+                        if ((value.startsWith('"') && value.endsWith('"')) ||
+                            (value.startsWith("'") && value.endsWith("'"))) {
+                            value = value.slice(1, -1);
+                        }
+                        // value の上の行のコメントも取得
+                        const valueComments = extractValueComments(lines, j, lineNum + 1, valueInlineComment);
+                        valueAboveComment = valueComments.aboveComment;
+                        valueInlineComment = valueComments.inlineComment;
+                        break;
+                    }
+                }
+
+                return {
+                    name: parameterName,
+                    value,
+                    valueAboveComment,
+                    valueInlineComment,
+                    aboveComment: paramComments.aboveComment,
+                    inlineComment: paramComments.inlineComment,
+                    range: new vscode.Range(
+                        lineNum, nameStart,
+                        lineNum, nameStart + parameterName.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * パラメータ定義のコメントから説明を抽出
+ * - aboveComment: パラメータ行の上にあるコメント行
+ * - inlineComment: パラメータ行の行末コメント
+ */
+function extractParameterDescription(
+    lines: string[],
+    paramLineNum: number,
+    rangeStart: number
+): { aboveComment?: string; inlineComment?: string } {
+    const aboveComments: string[] = [];
+
+    // 1. 上の行のコメントを収集 (連続するコメント行のみ)
+    for (let i = paramLineNum - 1; i >= rangeStart; i--) {
+        const line = lines[i].trim();
+
+        // 空行はスキップして続行
+        if (!line) {
+            continue;
+        }
+
+        // コメント行の場合
+        if (line.startsWith('#')) {
+            // # を除去してコメント内容を取得
+            const commentText = line.substring(1).trim();
+            if (commentText) {
+                aboveComments.unshift(commentText);  // 先頭に追加
+            }
+        } else {
+            // コメント以外の行に到達したら終了
+            break;
+        }
+    }
+
+    // 2. パラメータ行の行末コメントを取得
+    const paramLine = lines[paramLineNum];
+    const inlineCommentMatch = paramLine.match(/#\s*(.+)$/);
+    let inlineComment: string | undefined;
+    if (inlineCommentMatch) {
+        const comment = inlineCommentMatch[1].trim();
+        if (comment) {
+            inlineComment = comment;
+        }
+    }
+
+    return {
+        aboveComment: aboveComments.length > 0 ? aboveComments.join('\n') : undefined,
+        inlineComment
+    };
+}
+
+/**
+ * value 行のコメントを抽出
+ * - aboveComment: value 行の上にあるコメント行
+ * - inlineComment: value 行の行末コメント
+ */
+function extractValueComments(
+    lines: string[],
+    valueLineNum: number,
+    rangeStart: number,
+    valueInlineComment?: string
+): { aboveComment?: string; inlineComment?: string } {
+    const aboveComments: string[] = [];
+
+    // 上の行のコメントを収集 (連続するコメント行のみ)
+    for (let i = valueLineNum - 1; i >= rangeStart; i--) {
+        const line = lines[i].trim();
+
+        // 空行はスキップして続行
+        if (!line) {
+            continue;
+        }
+
+        // コメント行の場合
+        if (line.startsWith('#')) {
+            const commentText = line.substring(1).trim();
+            if (commentText) {
+                aboveComments.unshift(commentText);
+            }
+        } else {
+            // コメント以外の行に到達したら終了
+            break;
+        }
+    }
+
+    return {
+        aboveComment: aboveComments.length > 0 ? aboveComments.join('\n') : undefined,
+        inlineComment: valueInlineComment
+    };
+}
+
+/**
+ * テンプレート定義のコメントを抽出
+ * - aboveComment: テンプレート行の上にあるコメント行
+ * - inlineComment: テンプレート行の行末コメント
+ */
+export function extractTemplateComments(
+    lines: string[],
+    templateLineNum: number
+): { aboveComment?: string; inlineComment?: string } {
+    const aboveComments: string[] = [];
+
+    // 1. 上の行のコメントを収集 (連続するコメント行のみ)
+    for (let i = templateLineNum - 1; i >= 0; i--) {
+        const line = lines[i].trim();
+
+        // 空行はスキップして続行
+        if (!line) {
+            continue;
+        }
+
+        // コメント行の場合
+        if (line.startsWith('#')) {
+            const commentText = line.substring(1).trim();
+            if (commentText) {
+                aboveComments.unshift(commentText);
+            }
+        } else {
+            // コメント以外の行に到達したら終了
+            break;
+        }
+    }
+
+    // 2. テンプレート行の行末コメントを取得
+    const templateLine = lines[templateLineNum];
+    const inlineCommentMatch = templateLine.match(/#\s*(.+)$/);
+    let inlineComment: string | undefined;
+    if (inlineCommentMatch) {
+        const comment = inlineCommentMatch[1].trim();
+        if (comment) {
+            inlineComment = comment;
+        }
+    }
+
+    return {
+        aboveComment: aboveComments.length > 0 ? aboveComments.join('\n') : undefined,
+        inlineComment
+    };
 }

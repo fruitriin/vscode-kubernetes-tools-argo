@@ -60,14 +60,23 @@ spec:
             dependencies: [task-a]
             arguments:
               parameters:
-                - name: message
-                  value: "Task C from templateRef"
+              # nameの上コメント
+                - name: message # name コメント
+                #valueの上のコメント
+                  value: "Task C from templateRef" # value コメント
 
     - name: echo-task
       inputs:
         parameters:
-          - name: message
+          # 表示するメッセージ
+          - name: message  # メッセージパラメータ
+            # デフォルトの挨拶文
+            value: "Hello World"  # 挨拶
+          - name: count
+            value: "10"
       container:
         image: alpine:latest
         command: [echo]
-        args: ["{{inputs.parameters.message}}"]
+        args:
+          - "Message: {{inputs.parameters.message}}"
+          - "Count: {{inputs.parameters.count}}"

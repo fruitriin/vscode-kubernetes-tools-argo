@@ -296,15 +296,108 @@ private createParameterReferenceHover(
 
 ## 実装順序
 
-1. [ ] 動作確認用サンプルYAMLの作成 (`samples/argo/workflow.yaml` にパラメータ参照テストケースを追加)
+1. [x] 動作確認用サンプルYAMLの作成 (`samples/argo/workflow.yaml` にパラメータ参照テストケースを追加)
    - 実装前にテスト対象を明確化し、完成後すぐに動作確認できる環境を整える
-2. [ ] `argo-types.ts` に `ParameterReference`, `ParameterDefinition` 型を追加
-3. [ ] `argo-yaml-parser.ts` に `findParameterReferenceAtPosition()` を実装
-4. [ ] `argo-yaml-parser.ts` に `findParameterDefinitionInTemplate()` を実装
-5. [ ] `argo-definition-provider.ts` でパラメータ参照の処理を追加
-6. [ ] `argo-hover-provider.ts` でパラメータ参照のホバー機能を追加
-7. [ ] テストケースの作成 (`test/suite/argo/argo-parameter-provider.test.ts`)
-8. [ ] 動作確認 (Step 1 で作成したサンプルで F12 ジャンプ・ホバーをテスト)
+2. [x] `argo-types.ts` に `ParameterReference`, `ParameterDefinition` 型を追加
+   - `value?: string` - デフォルト値
+   - `valueAboveComment?: string` - デフォルト値の上のコメント
+   - `valueInlineComment?: string` - デフォルト値の行末コメント
+   - `aboveComment?: string` - パラメータの上のコメント
+   - `inlineComment?: string` - パラメータの行末コメント
+3. [x] `argo-yaml-parser.ts` に `findParameterReferenceAtPosition()` を実装
+4. [x] `argo-yaml-parser.ts` に `findParameterDefinitionInTemplate()` を実装
+   - `findContainingTemplateRange()` - カーソル位置のテンプレート範囲を特定
+   - `findParameterInRange()` - テンプレート内のパラメータ定義を検索
+   - `extractParameterDescription()` - パラメータのコメントを抽出（上/行末を分離）
+   - `extractValueComments()` - value のコメントを抽出（上/行末を分離）
+5. [x] `argo-definition-provider.ts` でパラメータ参照の処理を追加
+6. [x] `argo-hover-provider.ts` でパラメータ参照のホバー機能を追加
+   - YAMLコードブロックでコメント位置を保持した表示
+   - パラメータ名、上コメント、行末コメント、デフォルト値を表示
+7. [x] `argo-types.ts` に `TemplateDefinition` のコメントフィールドを追加
+   - `aboveComment?: string` - テンプレートの上のコメント
+   - `inlineComment?: string` - テンプレートの行末コメント
+8. [x] `argo-yaml-parser.ts` でテンプレート定義のコメント抽出
+   - `findTemplateDefinitions()` (YAMLパーサー版)
+   - `findTemplateDefinitionsByText()` (テキストベース版)
+   - `extractTemplateComments()` - 新規関数
+9. [x] `argo-hover-provider.ts` でテンプレート参照のホバーにコメント表示
+   - `createDirectReferenceHover()` - 直接参照
+   - `createTemplateRefHover()` - templateRef 参照
+10. [x] `helm-chart-indexer.ts` でコメント抽出に対応
+    - `findTemplateRangeInSource()` でコメントも返す
+    - `extractTemplateComments()` - 新規メソッド
+11. [x] テストケースの作成 (`test/suite/argo/argo-parameter-provider.test.ts`)
+12. [x] 動作確認 (サンプルで F12 ジャンプ・ホバーをテスト)
+
+### 追加実装: コメント抽出機能（位置保持）
+
+パラメータ定義およびデフォルト値に付随するコメントをホバーに表示。
+**コメントの位置（上/行末）を区別して、元のYAML構造を保持した表示にする。**
+
+```yaml
+# パラメータの上のコメント
+- name: message  # パラメータの行末コメント
+  # デフォルト値の上のコメント
+  value: "Hello World"  # デフォルト値の行末コメント
+```
+
+**ホバー表示例（YAMLコードブロック）:**
+
+```markdown
+**Argo Input Parameter**
+
+\`\`\`yaml
+# パラメータの上のコメント
+- name: message  # パラメータの行末コメント
+  # デフォルト値の上のコメント
+  value: "Hello World"  # デフォルト値の行末コメント
+\`\`\`
+
+Defined at line 72 in this template
+```
+
+**型定義（`argo-types.ts`）:**
+
+```typescript
+export interface ParameterDefinition {
+    name: string;
+    value?: string;
+    valueAboveComment?: string;   // デフォルト値の上のコメント
+    valueInlineComment?: string;  // デフォルト値の行末コメント
+    aboveComment?: string;        // パラメータの上のコメント
+    inlineComment?: string;       // パラメータの行末コメント
+    range: vscode.Range;
+    uri: vscode.Uri;
+}
+```
+
+### 追加実装: テンプレート名のホバーにコメント表示
+
+テンプレート参照（`template: xxx` および `templateRef:`）のホバーにもコメントを表示。
+
+**対象:**
+- 直接参照（`template: xxx`）- 同一ファイル内
+- templateRef 参照 - 外部ファイル（WorkflowTemplate/ClusterWorkflowTemplate）
+
+**型定義（`argo-types.ts`）:**
+
+```typescript
+export interface TemplateDefinition {
+    name: string;
+    range: vscode.Range;
+    uri: vscode.Uri;
+    kind: ArgoWorkflowKind;
+    workflowName?: string;
+    aboveComment?: string;   // テンプレートの上のコメント
+    inlineComment?: string;  // テンプレートの行末コメント
+}
+```
+
+**変更ファイル:**
+- `argo-yaml-parser.ts`: `findTemplateDefinitions()`, `findTemplateDefinitionsByText()` でコメント抽出
+- `argo-hover-provider.ts`: `createDirectReferenceHover()`, `createTemplateRefHover()` でYAMLコードブロック表示
+- `helm-chart-indexer.ts`: `findTemplateRangeInSource()` でコメント抽出を追加
 
 ## 技術的考慮事項
 

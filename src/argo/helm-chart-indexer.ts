@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { TemplateDefinition, ArgoWorkflowKind, IndexedWorkflowTemplate } from './argo-types';
 import { helmExecAsync, ensureHelm, EnsureMode, pickChartForFile } from '../helm.exec';
+import { extractTemplateComments } from './argo-yaml-parser';
 import * as fs from 'fs';
 
 const ARGO_WORKFLOW_KINDS: ArgoWorkflowKind[] = [
@@ -199,17 +200,19 @@ export class HelmChartIndexer implements vscode.Disposable {
                         continue;
                     }
 
-                    // ソースファイル内でテンプレート定義の行を検索
-                    const range = sourceFile
+                    // ソースファイル内でテンプレート定義の行を検索（コメントも取得）
+                    const searchResult = sourceFile
                         ? await this.findTemplateRangeInSource(sourceFile, template.name)
-                        : new vscode.Range(0, 0, 0, 0);
+                        : { range: new vscode.Range(0, 0, 0, 0) };
 
                     templates.set(template.name, {
                         name: template.name,
                         kind: parsed.kind,
                         workflowName,
                         uri: sourceUri,
-                        range
+                        range: searchResult.range,
+                        aboveComment: searchResult.aboveComment,
+                        inlineComment: searchResult.inlineComment
                     });
                 }
 
@@ -234,7 +237,7 @@ export class HelmChartIndexer implements vscode.Disposable {
     private async findTemplateRangeInSource(
         sourceFile: string,
         templateName: string
-    ): Promise<vscode.Range> {
+    ): Promise<{ range: vscode.Range; aboveComment?: string; inlineComment?: string }> {
         try {
             const content = fs.readFileSync(sourceFile, 'utf-8');
             const lines = content.split('\n');
@@ -270,10 +273,19 @@ export class HelmChartIndexer implements vscode.Disposable {
                     const nameMatch = line.match(/^\s*-\s*name:\s*['"]?([^'"{\s]+)['"]?/);
                     if (nameMatch && nameMatch[1] === templateName) {
                         const nameStart = line.indexOf(templateName);
-                        return new vscode.Range(
+                        const range = new vscode.Range(
                             i, nameStart,
                             i, nameStart + templateName.length
                         );
+
+                        // コメントを抽出
+                        const comments = extractTemplateComments(lines, i);
+
+                        return {
+                            range,
+                            aboveComment: comments.aboveComment,
+                            inlineComment: comments.inlineComment
+                        };
                     }
                 }
             }
@@ -285,7 +297,7 @@ export class HelmChartIndexer implements vscode.Disposable {
         }
 
         // 見つからない場合はファイル先頭
-        return new vscode.Range(0, 0, 0, 0);
+        return { range: new vscode.Range(0, 0, 0, 0) };
     }
 
     /**
