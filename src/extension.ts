@@ -92,6 +92,7 @@ import { fixOldInstalledBinaryPermissions } from './components/installer/fixwrit
 import { interpolateVariables } from './utils/interpolation';
 import { AKSProvider } from './components/cloudprovider/aksprovider';
 import { ArgoDefinitionProvider } from './argo/argo-definition-provider';
+import { ArgoHoverProvider } from './argo/argo-hover-provider';
 import { ArgoTemplateIndex } from './argo/argo-template-index';
 
 let explainActive = false;
@@ -176,6 +177,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<APIBro
     // Argo Workflow support
     const argoTemplateIndex = new ArgoTemplateIndex();
     const argoDefinitionProvider = new ArgoDefinitionProvider(argoTemplateIndex);
+    const argoHoverProvider = new ArgoHoverProvider(argoTemplateIndex);
 
     const subscriptions = [
 
@@ -326,6 +328,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<APIBro
         vscode.languages.registerDefinitionProvider(
             { language: 'helm', scheme: 'file' },
             argoDefinitionProvider
+        ),
+
+        // Argo Workflow template hover provider
+        vscode.languages.registerHoverProvider(
+            { language: 'yaml', scheme: 'file' },
+            argoHoverProvider
+        ),
+        vscode.languages.registerHoverProvider(
+            { language: 'helm', scheme: 'file' },
+            argoHoverProvider
         ),
 
         // Status bar

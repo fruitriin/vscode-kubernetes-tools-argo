@@ -153,12 +153,12 @@ const subscriptions = [
 
 ## 実装順序
 
-1. [ ] `src/argo/argo-hover-provider.ts` を作成
-2. [ ] `provideHover` メソッドの基本実装
-3. [ ] 直接参照のホバー内容生成
-4. [ ] templateRef のホバー内容生成
-5. [ ] extension.ts に登録
-6. [ ] テストケースの作成
+1. [x] `src/argo/argo-hover-provider.ts` を作成
+2. [x] `provideHover` メソッドの基本実装
+3. [x] 直接参照のホバー内容生成
+4. [x] templateRef のホバー内容生成
+5. [x] extension.ts に登録
+6. [x] テストケースの作成
 7. [ ] samples ディレクトリで動作確認
 
 ## 備考
