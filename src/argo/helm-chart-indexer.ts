@@ -23,6 +23,12 @@ export interface YamlDocumentWithSource {
  */
 export function splitYamlDocuments(output: string): YamlDocumentWithSource[] {
     const documents: YamlDocumentWithSource[] = [];
+
+    // 空の入力は空の配列を返す
+    if (!output || output.trim() === '') {
+        return documents;
+    }
+
     const lines = output.split('\n');
 
     let currentContent: string[] = [];

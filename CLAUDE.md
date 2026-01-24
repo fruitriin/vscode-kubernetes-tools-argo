@@ -29,6 +29,8 @@ npm run test                  # VS Code Extension Test Hostで実行
 - テストファイルは`test/suite/`に配置
 - VS Codeの"Extension Tests"起動設定でデバッグ可能
 
+**重要**: `npm run test` はClaude CodeのBashツールからは実行できない（macOSのVS Code Extension Test Hostの制限）。テスト実行が必要な場合は、ユーザーに直接ターミナルで実行するよう依頼すること。
+
 ## アーキテクチャ
 
 **エントリポイント**: `src/extension.ts` → Webpackで`dist/extension.js`にバンドル
