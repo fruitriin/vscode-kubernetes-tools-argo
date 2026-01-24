@@ -3,3 +3,8 @@ dist
 node_modules
 *.vsix
 .vscode-test
+
+# git worktrees
+plan-multiline-helm-values
+plan-helm-values-jumpandhover
+plan-workflow-output-codejump

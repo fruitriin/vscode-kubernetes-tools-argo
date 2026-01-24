@@ -12,8 +12,13 @@ import {
     findValuesYamlForTemplate,
     findValuesDefinition
 } from './helm-values-parser';
+import {
+    findHelmIncludeReferenceAtPosition,
+    findHelpersFilesForTemplate,
+    findDefineDefinition
+} from './helm-include-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
-import { HelmValuesReference } from './argo-types';
+import { HelmValuesReference, HelmIncludeReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対する Go to Definition を提供
@@ -40,6 +45,12 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             const valuesRef = findHelmValuesReferenceAtPosition(document, position);
             if (valuesRef) {
                 return await this.findHelmValuesDefinition(document, valuesRef);
+            }
+
+            // 1. Helm include/template 参照をチェック ({{ include "xxx" . }})
+            const includeRef = findHelmIncludeReferenceAtPosition(document, position);
+            if (includeRef) {
+                return await this.findDefineDefinitionForReference(document, includeRef);
             }
         }
 
@@ -164,6 +175,39 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             }
         } catch {
             // ファイル読み込み失敗時は無視
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Helm include/template 参照から .tpl ファイル内の define 定義を検索
+     */
+    private async findDefineDefinitionForReference(
+        document: vscode.TextDocument,
+        includeRef: HelmIncludeReference
+    ): Promise<vscode.Location | undefined> {
+        // .tpl ファイルを取得
+        const helpersFiles = await findHelpersFilesForTemplate(document.uri.fsPath);
+
+        for (const helperUri of helpersFiles) {
+            try {
+                const helperDoc = await vscode.workspace.openTextDocument(helperUri);
+                const definition = findDefineDefinition(helperDoc, includeRef.templateName);
+
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+            } catch {
+                // ファイル読み込み失敗時は次のファイルへ
+                continue;
+            }
+        }
+
+        // 同一ファイル内も検索 (テンプレートが同じファイルで定義される場合)
+        const localDefinition = findDefineDefinition(document, includeRef.templateName);
+        if (localDefinition) {
+            return new vscode.Location(localDefinition.uri, localDefinition.range);
         }
 
         return undefined;

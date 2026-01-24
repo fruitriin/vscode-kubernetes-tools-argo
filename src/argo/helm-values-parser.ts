@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { HelmValuesReference, HelmValuesDefinition } from './argo-types';
+import { findChartDirectory } from './helm-utils';
 
 /**
  * カーソル位置が {{ .Values.xxx }} 内にあるか検出
@@ -104,23 +105,6 @@ export async function findAllValuesYamlForTemplate(
     }
 
     return result;
-}
-
-/**
- * Chart ディレクトリを見つける (templates/ ディレクトリの親)
- */
-function findChartDirectory(filePath: string): string | undefined {
-    let dir = path.dirname(filePath);
-
-    // templates ディレクトリを見つけるまで親をたどる
-    while (dir !== path.dirname(dir)) {
-        if (path.basename(dir) === 'templates') {
-            return path.dirname(dir);  // Chart ルートディレクトリ
-        }
-        dir = path.dirname(dir);
-    }
-
-    return undefined;
 }
 
 /**

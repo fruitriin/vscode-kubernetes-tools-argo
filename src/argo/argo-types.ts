@@ -126,3 +126,31 @@ export interface HelmValuesDefinition {
     /** ファイルURI */
     uri: vscode.Uri;
 }
+
+/**
+ * Helm include/template 参照の情報
+ */
+export interface HelmIncludeReference {
+    /** 関数名 ('include' または 'template') */
+    functionName: 'include' | 'template';
+    /** テンプレート名 (例: "argo-workflow-sample.fullname") */
+    templateName: string;
+    /** 参照の位置 (テンプレート名部分) */
+    range: vscode.Range;
+}
+
+/**
+ * Helm define 定義の情報
+ */
+export interface HelmDefineDefinition {
+    /** テンプレート名 */
+    name: string;
+    /** テンプレート本体 */
+    body: string;
+    /** 上のコメント (Helm コメント形式) */
+    comment?: string;
+    /** 定義の位置 (define 行) */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}

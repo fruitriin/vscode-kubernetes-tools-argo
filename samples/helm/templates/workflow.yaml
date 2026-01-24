@@ -100,3 +100,78 @@ spec:
         command: [echo]
         args: ["Local task executed"]
 {{- end }}
+
+# =============================================================================
+# Helm include/template 参照 動作確認用サンプル
+# =============================================================================
+#
+# 【テスト方法】
+# 1. F5 で Extension Development Host を起動
+# 2. このファイルを開く
+# 3. include/template の引用符内のテンプレート名にカーソルを置いて F12 (Go to Definition)
+# 4. ホバーでテンプレート本体のプレビューを確認
+#
+# 【対応パターン】
+# ✅ ダブルクォート: {{ include "xxx" . }}
+# ✅ シングルクォート: {{ include 'xxx' . }}
+# ✅ ハイフン付き: {{- include "xxx" -}}
+# ✅ template 関数: {{ template "xxx" . }}
+# ✅ パイプ付き: {{ include "xxx" . | nindent 4 }}
+# ❌ クォートなし: {{ include xxx . }} (Helm構文として不正)
+# =============================================================================
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: helm-include-test
+  labels:
+    # -------------------------------------------------------------------------
+    # ✅ ダブルクォート + include
+    # "argo-workflow-sample.labels" → _helpers.tpl:27 へジャンプ
+    # -------------------------------------------------------------------------
+    {{- include "argo-workflow-sample.labels" . | nindent 4 }}
+data:
+  # ---------------------------------------------------------------------------
+  # ✅ ダブルクォート + include (基本形)
+  # "argo-workflow-sample.name" → _helpers.tpl:4 へジャンプ
+  # ---------------------------------------------------------------------------
+  name: {{ include "argo-workflow-sample.name" . }}
+
+  # ---------------------------------------------------------------------------
+  # ✅ シングルクォート + include
+  # 'argo-workflow-sample.fullname' → _helpers.tpl:11 へジャンプ
+  # ---------------------------------------------------------------------------
+  fullname: {{ include 'argo-workflow-sample.fullname' . }}
+
+  # ---------------------------------------------------------------------------
+  # ✅ ハイフン付き (空白除去)
+  # "argo-workflow-sample.name" → _helpers.tpl:4 へジャンプ
+  # ---------------------------------------------------------------------------
+  trimmed: {{- include "argo-workflow-sample.name" . -}}
+
+  # ---------------------------------------------------------------------------
+  # ✅ template 関数 (include の代替)
+  # "argo-workflow-sample.name" → _helpers.tpl:4 へジャンプ
+  # ---------------------------------------------------------------------------
+  via-template: {{ template "argo-workflow-sample.name" . }}
+
+  # ---------------------------------------------------------------------------
+  # ✅ パイプ + nindent
+  # "argo-workflow-sample.labels" → _helpers.tpl:27 へジャンプ
+  # ---------------------------------------------------------------------------
+  labels: |
+    {{- include "argo-workflow-sample.labels" . | nindent 4 }}
+
+  # ---------------------------------------------------------------------------
+  # ✅ シングルクォート + template
+  # 'argo-workflow-sample.fullname' → _helpers.tpl:11 へジャンプ
+  # ---------------------------------------------------------------------------
+  single-quote-template: {{ template 'argo-workflow-sample.fullname' . }}
+
+  # ---------------------------------------------------------------------------
+  # ✅ 複数行での使用
+  # ---------------------------------------------------------------------------
+  multi-line: |-
+    Name: {{ include "argo-workflow-sample.name" . }}
+    Fullname: {{ include 'argo-workflow-sample.fullname' . }}

@@ -416,10 +416,18 @@ clusterWorkflowTemplate:
    - [x] `findValuesDefinition()` - values.yaml 内のキー定義を検索
    - [x] `parseYamlValue()` - 値の型と内容を解析
    - [x] `extractKeyComments()` - キーに付随するコメントを抽出
+   - [x] `findAllValuesYamlForTemplate()` - すべての values ファイルを検索
 4. [x] `argo-definition-provider.ts` で Values 参照の処理を追加
 5. [x] `argo-hover-provider.ts` で Values 参照のホバー機能を追加
-6. [ ] テストケースの作成 (`test/suite/helm/helm-values-provider.test.ts`)
-7. [ ] 動作確認 (Step 1 で作成したサンプルで F12 ジャンプ・ホバーをテスト)
+6. [x] 動作確認 (Step 1 で作成したサンプルで F12 ジャンプ・ホバーをテスト)
+7. [ ] テストケースの作成 (`test/suite/helm/helm-values-provider.test.ts`) - 将来対応
+
+## 追加実装 (2024-01-24)
+
+- [x] 配列インデックス対応 (`{{ .Values.items[0].name }}`)
+- [x] エラーハンドリング (`openTextDocument` の try-catch)
+- [x] `values-*.yaml` パターン対応
+- [x] `helm-utils.ts` に `findChartDirectory` を抽出（共通化）
 
 ## 技術的考慮事項
 

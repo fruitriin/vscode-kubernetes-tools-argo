@@ -12,8 +12,13 @@ import {
     findValuesYamlForTemplate,
     findValuesDefinition
 } from './helm-values-parser';
+import {
+    findHelmIncludeReferenceAtPosition,
+    findHelpersFilesForTemplate,
+    findDefineDefinition
+} from './helm-include-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
-import { TemplateReference, ParameterReference, HelmValuesReference } from './argo-types';
+import { TemplateReference, ParameterReference, HelmValuesReference, HelmIncludeReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対するホバー情報を提供
@@ -40,6 +45,12 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
             const valuesRef = findHelmValuesReferenceAtPosition(document, position);
             if (valuesRef) {
                 return await this.createValuesHover(document, valuesRef);
+            }
+
+            // 1. Helm include/template 参照をチェック ({{ include "xxx" . }})
+            const includeRef = findHelmIncludeReferenceAtPosition(document, position);
+            if (includeRef) {
+                return await this.createIncludeHover(document, includeRef);
             }
         }
 
@@ -293,5 +304,61 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         }
 
         return new vscode.Hover(md, valuesRef.range);
+    }
+
+    /**
+     * Helm include/template 参照 ({{ include "xxx" . }}) のホバー内容を生成
+     */
+    private async createIncludeHover(
+        document: vscode.TextDocument,
+        includeRef: HelmIncludeReference
+    ): Promise<vscode.Hover> {
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Helm Template**\n\n`);
+        md.appendMarkdown(`\`${includeRef.templateName}\`\n\n`);
+
+        // 定義を検索
+        const helpersFiles = await findHelpersFilesForTemplate(document.uri.fsPath);
+        let definition;
+
+        for (const helperUri of helpersFiles) {
+            try {
+                const helperDoc = await vscode.workspace.openTextDocument(helperUri);
+                definition = findDefineDefinition(helperDoc, includeRef.templateName);
+                if (definition) break;
+            } catch {
+                // ファイル読み込み失敗時は次のファイルへ
+                continue;
+            }
+        }
+
+        if (!definition) {
+            definition = findDefineDefinition(document, includeRef.templateName);
+        }
+
+        if (definition) {
+            // コメント説明
+            if (definition.comment) {
+                md.appendMarkdown(`${definition.comment}\n\n`);
+            }
+
+            // テンプレート本体 (最初の10行のみ)
+            md.appendMarkdown(`**Template:**\n`);
+            const previewBody = definition.body.split('\n').slice(0, 10).join('\n');
+            md.appendCodeblock(previewBody, 'gotpl');
+
+            if (definition.body.split('\n').length > 10) {
+                md.appendMarkdown(`\n*... (truncated)*\n`);
+            }
+
+            // 定義場所
+            const relativePath = vscode.workspace.asRelativePath(definition.uri);
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\n[${relativePath}:${lineNumber}](${definition.uri.toString()}#L${lineNumber})`);
+        } else {
+            md.appendMarkdown(`*Template not found*`);
+        }
+
+        return new vscode.Hover(md, includeRef.range);
     }
 }

@@ -366,16 +366,22 @@ Common labels
 
 ## 実装順序
 
-1. [ ] `argo-types.ts` に `HelmIncludeReference`, `HelmDefineDefinition` 型を追加
-2. [ ] `helm-include-parser.ts` を新規作成
-   - `findHelmIncludeReferenceAtPosition()` - カーソル位置の include/template 参照を検出
-   - `findHelpersFilesForTemplate()` - チャート内の .tpl ファイルを検索
-   - `findDefineDefinition()` - .tpl ファイル内の define 定義を検索
-   - `extractDefineComment()` - define 前のコメントを抽出
-   - `extractDefineBody()` - define から end までの本体を抽出
-3. [ ] `argo-definition-provider.ts` で include/template 参照の処理を追加
-4. [ ] `argo-hover-provider.ts` で include/template 参照のホバー機能を追加
-5. [ ] 動作確認
+1. [x] `argo-types.ts` に `HelmIncludeReference`, `HelmDefineDefinition` 型を追加
+2. [x] `helm-include-parser.ts` を新規作成
+   - [x] `findHelmIncludeReferenceAtPosition()` - カーソル位置の include/template 参照を検出
+   - [x] `findHelpersFilesForTemplate()` - チャート内の .tpl ファイルを検索
+   - [x] `findDefineDefinition()` - .tpl ファイル内の define 定義を検索
+   - [x] `extractDefineComment()` - define 前のコメントを抽出
+   - [x] `extractDefineBody()` - define から end までの本体を抽出
+3. [x] `argo-definition-provider.ts` で include/template 参照の処理を追加
+4. [x] `argo-hover-provider.ts` で include/template 参照のホバー機能を追加
+5. [x] 動作確認
+
+## 追加実装 (2024-01-24)
+
+- [x] シングルクォート対応 (`{{ include 'xxx' . }}`)
+- [x] エラーハンドリング (`openTextDocument` の try-catch)
+- [x] サンプル追加 (`samples/helm/templates/workflow.yaml` に include/template パターン網羅)
 
 ## 技術的考慮事項
 
