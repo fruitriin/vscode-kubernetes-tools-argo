@@ -5,7 +5,9 @@ import {
     findTemplateDefinitions,
     findTemplateReferenceAtPosition,
     findParameterReferenceAtPosition,
-    findParameterDefinitionInTemplate
+    findParameterDefinitionInTemplate,
+    findOutputParameterDefinitionInTemplate,
+    findStepOutputParameterDefinition
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -54,12 +56,31 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             }
         }
 
-        // 1. パラメータ参照をチェック ({{inputs.parameters.xxx}})
+        // 1. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
-            const definition = findParameterDefinitionInTemplate(
-                document, position, paramRef.parameterName
-            );
+            let definition;
+            if (paramRef.type === 'inputs.parameters') {
+                // {{inputs.parameters.xxx}}
+                definition = findParameterDefinitionInTemplate(
+                    document, position, paramRef.parameterName
+                );
+            } else if (paramRef.type === 'outputs.parameters') {
+                // {{outputs.parameters.xxx}}
+                definition = findOutputParameterDefinitionInTemplate(
+                    document, position, paramRef.parameterName
+                );
+            } else if (paramRef.type === 'steps.outputs.parameters' && paramRef.stepOrTaskName) {
+                // {{steps.xxx.outputs.parameters.yyy}}
+                definition = findStepOutputParameterDefinition(
+                    document, position, paramRef.stepOrTaskName, paramRef.parameterName, false
+                );
+            } else if (paramRef.type === 'tasks.outputs.parameters' && paramRef.stepOrTaskName) {
+                // {{tasks.xxx.outputs.parameters.yyy}}
+                definition = findStepOutputParameterDefinition(
+                    document, position, paramRef.stepOrTaskName, paramRef.parameterName, true
+                );
+            }
             if (definition) {
                 return new vscode.Location(definition.uri, definition.range);
             }

@@ -99,6 +99,140 @@ spec:
         image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
         command: [echo]
         args: ["Local task executed"]
+
+---
+# =============================================================================
+# クオートパターンテスト用 Workflow
+# =============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: quote-patterns-helm-
+  namespace: {{ .Values.namespace }}
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      steps:
+        # ダブルクオート
+        - - name: step-producer
+            template: producer
+        # シングルクオートでの steps 参照
+        - - name: step-consumer-single
+            template: consumer
+            arguments:
+              parameters:
+                - name: input
+                  value: '{{`{{steps.step-producer.outputs.parameters.result}}`}}'
+        # ダブルクオートでの steps 参照
+        - - name: step-consumer-double
+            template: consumer
+            arguments:
+              parameters:
+                - name: input
+                  value: "{{`{{steps.step-producer.outputs.parameters.result}}`}}"
+
+    - name: producer
+      outputs:
+        parameters:
+          # ダブルクオートで定義
+          - name: result
+            valueFrom:
+              path: "/tmp/result.txt"
+          # シングルクオートで定義
+          - name: status
+            valueFrom:
+              path: '/tmp/status.txt'
+          # クオートなしで定義
+          - name: count
+            valueFrom:
+              path: /tmp/count.txt
+      script:
+        image: alpine:latest
+        command: [sh]
+        source: |
+          echo "result-value" > /tmp/result.txt
+          echo "ok" > /tmp/status.txt
+          echo "42" > /tmp/count.txt
+          # 自テンプレート内での参照パターン (Helm でエスケープ)
+          echo "Result: {{`{{outputs.parameters.result}}`}}"
+          echo 'Status: {{`{{outputs.parameters.status}}`}}'
+
+    - name: consumer
+      inputs:
+        parameters:
+          # ダブルクオートのデフォルト値
+          - name: input
+            value: "default-input"
+          # シングルクオートのデフォルト値
+          - name: config
+            value: 'default-config'
+          # クオートなしのデフォルト値
+          - name: count
+            value: 0
+      container:
+        image: alpine:latest
+        command: [sh, -c]
+        args:
+          - |
+            echo "Input: {{`{{inputs.parameters.input}}`}}"
+            echo 'Config: {{`{{inputs.parameters.config}}`}}'
+            echo Count: {{`{{inputs.parameters.count}}`}}
+
+---
+# =============================================================================
+# DAGでのクオートパターンテスト
+# =============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: dag-quote-helm-
+  namespace: {{ .Values.namespace }}
+spec:
+  entrypoint: dag-main
+  templates:
+    - name: dag-main
+      dag:
+        tasks:
+          - name: task-producer
+            template: dag-producer
+          - name: task-consumer-double
+            template: dag-consumer
+            dependencies: [task-producer]
+            arguments:
+              parameters:
+                # ダブルクオート
+                - name: data
+                  value: "{{`{{tasks.task-producer.outputs.parameters.output}}`}}"
+          - name: task-consumer-single
+            template: dag-consumer
+            dependencies: [task-producer]
+            arguments:
+              parameters:
+                # シングルクオート
+                - name: data
+                  value: '{{`{{tasks.task-producer.outputs.parameters.output}}`}}'
+
+    - name: dag-producer
+      outputs:
+        parameters:
+          - name: output
+            valueFrom:
+              path: /tmp/output.txt
+      script:
+        image: alpine:latest
+        command: [sh]
+        source: |
+          echo "dag-output" > /tmp/output.txt
+
+    - name: dag-consumer
+      inputs:
+        parameters:
+          - name: data
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Data: {{`{{inputs.parameters.data}}`}}"]
 {{- end }}
 
 # =============================================================================

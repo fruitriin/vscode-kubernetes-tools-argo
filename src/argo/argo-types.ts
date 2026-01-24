@@ -50,9 +50,11 @@ export interface TemplateReference {
  */
 export interface ParameterReference {
     /** 参照タイプ */
-    type: 'inputs.parameters';  // 将来: 'inputs.artifacts' | 'workflow.parameters' 等
+    type: 'inputs.parameters' | 'outputs.parameters' | 'steps.outputs.parameters' | 'tasks.outputs.parameters';
     /** パラメータ名 */
     parameterName: string;
+    /** ステップ名またはタスク名 (steps/tasks タイプの場合) */
+    stepOrTaskName?: string;
     /** 参照の位置 (パラメータ名部分) */
     range: vscode.Range;
 }

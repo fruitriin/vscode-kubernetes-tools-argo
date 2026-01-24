@@ -5,7 +5,10 @@ import {
     findTemplateDefinitions,
     findTemplateReferenceAtPosition,
     findParameterReferenceAtPosition,
-    findParameterDefinitionInTemplate
+    findParameterDefinitionInTemplate,
+    findOutputParameterDefinitionInTemplate,
+    findStepOutputParameterDefinition,
+    resolveStepOrTaskTemplate
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -54,10 +57,18 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
             }
         }
 
-        // 1. パラメータ参照をチェック ({{inputs.parameters.xxx}})
+        // 1. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
-            return this.createParameterReferenceHover(document, position, paramRef);
+            if (paramRef.type === 'inputs.parameters') {
+                return this.createInputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'outputs.parameters') {
+                return this.createOutputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'steps.outputs.parameters' && paramRef.stepOrTaskName) {
+                return this.createStepOutputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'tasks.outputs.parameters' && paramRef.stepOrTaskName) {
+                return this.createStepOutputParameterHover(document, position, paramRef);
+            }
         }
 
         // 2. テンプレート参照をチェック
@@ -187,9 +198,9 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
     }
 
     /**
-     * パラメータ参照 ({{inputs.parameters.xxx}}) のホバー内容を生成
+     * 入力パラメータ参照 ({{inputs.parameters.xxx}}) のホバー内容を生成
      */
-    private createParameterReferenceHover(
+    private createInputParameterHover(
         document: vscode.TextDocument,
         position: vscode.Position,
         paramRef: ParameterReference
@@ -246,6 +257,146 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         } else {
             md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
             md.appendMarkdown(`Parameter not found in this template`);
+        }
+
+        return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * 出力パラメータ参照 ({{outputs.parameters.xxx}}) のホバー内容を生成
+     */
+    private createOutputParameterHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const definition = findOutputParameterDefinitionInTemplate(
+            document, position, paramRef.parameterName
+        );
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo Output Parameter**\n\n`);
+
+        if (definition) {
+            // パラメータ定義をYAML風に表示（コメント位置を保持）
+            const yamlLines: string[] = [];
+
+            // パラメータの上のコメント
+            if (definition.aboveComment) {
+                for (const line of definition.aboveComment.split('\n')) {
+                    yamlLines.push(`# ${line}`);
+                }
+            }
+
+            // パラメータ名（行末コメント付き）
+            if (definition.inlineComment) {
+                yamlLines.push(`- name: ${paramRef.parameterName}  # ${definition.inlineComment}`);
+            } else {
+                yamlLines.push(`- name: ${paramRef.parameterName}`);
+            }
+
+            // valueFrom がある場合
+            if (definition.value !== undefined) {
+                // value の上のコメント
+                if (definition.valueAboveComment) {
+                    for (const line of definition.valueAboveComment.split('\n')) {
+                        yamlLines.push(`  # ${line}`);
+                    }
+                }
+
+                // valueFrom（行末コメント付き）
+                if (definition.valueInlineComment) {
+                    yamlLines.push(`  valueFrom:`);
+                    yamlLines.push(`    ${definition.value}  # ${definition.valueInlineComment}`);
+                } else {
+                    yamlLines.push(`  valueFrom:`);
+                    yamlLines.push(`    ${definition.value}`);
+                }
+            }
+
+            md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber} in this template`);
+        } else {
+            md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
+            md.appendMarkdown(`Parameter not found in this template`);
+        }
+
+        return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * ステップ/タスク出力パラメータ参照のホバー内容を生成
+     * {{steps.xxx.outputs.parameters.yyy}} または {{tasks.xxx.outputs.parameters.yyy}}
+     */
+    private createStepOutputParameterHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const isTask = paramRef.type === 'tasks.outputs.parameters';
+        const stepOrTaskName = paramRef.stepOrTaskName!;
+        const stepOrTaskLabel = isTask ? 'Task' : 'Step';
+
+        // テンプレート名を解決
+        const templateName = resolveStepOrTaskTemplate(document, position, stepOrTaskName, isTask);
+
+        // パラメータ定義を検索
+        const definition = findStepOutputParameterDefinition(
+            document, position, stepOrTaskName, paramRef.parameterName, isTask
+        );
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo ${stepOrTaskLabel} Output Parameter**\n\n`);
+        md.appendMarkdown(`${stepOrTaskLabel}: \`${stepOrTaskName}\`\n\n`);
+
+        if (templateName) {
+            md.appendMarkdown(`Template: \`${templateName}\`\n\n`);
+        }
+
+        if (definition) {
+            const yamlLines: string[] = [];
+
+            if (definition.aboveComment) {
+                for (const line of definition.aboveComment.split('\n')) {
+                    yamlLines.push(`# ${line}`);
+                }
+            }
+
+            if (definition.inlineComment) {
+                yamlLines.push(`- name: ${paramRef.parameterName}  # ${definition.inlineComment}`);
+            } else {
+                yamlLines.push(`- name: ${paramRef.parameterName}`);
+            }
+
+            if (definition.value !== undefined) {
+                if (definition.valueAboveComment) {
+                    for (const line of definition.valueAboveComment.split('\n')) {
+                        yamlLines.push(`  # ${line}`);
+                    }
+                }
+
+                if (definition.valueInlineComment) {
+                    yamlLines.push(`  valueFrom:`);
+                    yamlLines.push(`    ${definition.value}  # ${definition.valueInlineComment}`);
+                } else {
+                    yamlLines.push(`  valueFrom:`);
+                    yamlLines.push(`    ${definition.value}`);
+                }
+            }
+
+            md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber} in template \`${templateName}\``);
+        } else {
+            md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
+            if (templateName) {
+                md.appendMarkdown(`Parameter not found in template \`${templateName}\``);
+            } else {
+                md.appendMarkdown(`Could not resolve template for ${stepOrTaskLabel.toLowerCase()} \`${stepOrTaskName}\``);
+            }
         }
 
         return new vscode.Hover(md, paramRef.range);

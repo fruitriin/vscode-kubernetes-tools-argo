@@ -584,7 +584,7 @@ function findTemplatesNode(root: yl.YamlMap): yl.YamlNode | undefined {
 }
 
 /**
- * カーソル位置がパラメータ参照 ({{inputs.parameters.xxx}}) 内にあるか検出
+ * カーソル位置がパラメータ参照 ({{inputs.parameters.xxx}} または {{outputs.parameters.xxx}}) 内にあるか検出
  */
 export function findParameterReferenceAtPosition(
     document: vscode.TextDocument,
@@ -596,16 +596,15 @@ export function findParameterReferenceAtPosition(
     debugLog('[findParameterReferenceAtPosition] line:', position.line, 'char:', offset);
     debugLog('[findParameterReferenceAtPosition] text:', line);
 
-    // 正規表現: {{inputs.parameters.パラメータ名}}
-    // パラメータ名部分にカーソルがあるか確認
-    const regex = /\{\{inputs\.parameters\.([\w-]+)\}\}/g;
+    // パターン1: {{inputs.parameters.パラメータ名}}
+    const inputsRegex = /\{\{inputs\.parameters\.([\w-]+)\}\}/g;
     let match;
-    while ((match = regex.exec(line)) !== null) {
+    while ((match = inputsRegex.exec(line)) !== null) {
         const paramName = match[1];
         const paramStart = match.index + '{{inputs.parameters.'.length;
         const paramEnd = paramStart + paramName.length;
 
-        debugLog('[findParameterReferenceAtPosition] match:', paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
+        debugLog('[findParameterReferenceAtPosition] inputs match:', paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
 
         if (offset >= paramStart && offset <= paramEnd) {
             return {
@@ -618,6 +617,74 @@ export function findParameterReferenceAtPosition(
             };
         }
     }
+
+    // パターン2: {{outputs.parameters.パラメータ名}}
+    const outputsRegex = /\{\{outputs\.parameters\.([\w-]+)\}\}/g;
+    while ((match = outputsRegex.exec(line)) !== null) {
+        const paramName = match[1];
+        const paramStart = match.index + '{{outputs.parameters.'.length;
+        const paramEnd = paramStart + paramName.length;
+
+        debugLog('[findParameterReferenceAtPosition] outputs match:', paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
+
+        if (offset >= paramStart && offset <= paramEnd) {
+            return {
+                type: 'outputs.parameters',
+                parameterName: paramName,
+                range: new vscode.Range(
+                    position.line, paramStart,
+                    position.line, paramEnd
+                )
+            };
+        }
+    }
+
+    // パターン3: {{steps.ステップ名.outputs.parameters.パラメータ名}}
+    const stepsRegex = /\{\{steps\.([\w-]+)\.outputs\.parameters\.([\w-]+)\}\}/g;
+    while ((match = stepsRegex.exec(line)) !== null) {
+        const stepName = match[1];
+        const paramName = match[2];
+        const paramStart = match.index + '{{steps.'.length + stepName.length + '.outputs.parameters.'.length;
+        const paramEnd = paramStart + paramName.length;
+
+        debugLog('[findParameterReferenceAtPosition] steps.outputs match:', stepName, paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
+
+        if (offset >= paramStart && offset <= paramEnd) {
+            return {
+                type: 'steps.outputs.parameters',
+                parameterName: paramName,
+                stepOrTaskName: stepName,
+                range: new vscode.Range(
+                    position.line, paramStart,
+                    position.line, paramEnd
+                )
+            };
+        }
+    }
+
+    // パターン4: {{tasks.タスク名.outputs.parameters.パラメータ名}}
+    const tasksRegex = /\{\{tasks\.([\w-]+)\.outputs\.parameters\.([\w-]+)\}\}/g;
+    while ((match = tasksRegex.exec(line)) !== null) {
+        const taskName = match[1];
+        const paramName = match[2];
+        const paramStart = match.index + '{{tasks.'.length + taskName.length + '.outputs.parameters.'.length;
+        const paramEnd = paramStart + paramName.length;
+
+        debugLog('[findParameterReferenceAtPosition] tasks.outputs match:', taskName, paramName, 'range:', paramStart, '-', paramEnd, 'cursor:', offset);
+
+        if (offset >= paramStart && offset <= paramEnd) {
+            return {
+                type: 'tasks.outputs.parameters',
+                parameterName: paramName,
+                stepOrTaskName: taskName,
+                range: new vscode.Range(
+                    position.line, paramStart,
+                    position.line, paramEnd
+                )
+            };
+        }
+    }
+
     return undefined;
 }
 
@@ -750,6 +817,404 @@ function findContainingTemplateRange(
 function getIndent(line: string): number {
     const match = line.match(/^(\s*)/);
     return match ? match[1].length : 0;
+}
+
+/**
+ * カーソル位置を含むテンプレート内から、指定名の出力パラメータ定義を検索
+ */
+export function findOutputParameterDefinitionInTemplate(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    parameterName: string
+): ParameterDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[findOutputParameterDefinitionInTemplate] parameterName:', parameterName, 'cursorLine:', position.line);
+
+    // 1. カーソル位置を含むテンプレートの範囲を特定 (既存関数を再利用)
+    const templateRange = findContainingTemplateRange(lines, position.line);
+    debugLog('[findOutputParameterDefinitionInTemplate] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    // 2. そのテンプレート内の outputs.parameters[] を検索
+    const result = findOutputParameterInRange(document, lines, templateRange, parameterName);
+    debugLog('[findOutputParameterDefinitionInTemplate] result:', result);
+    return result;
+}
+
+/**
+ * 指定範囲内から出力パラメータ定義を検索 (outputs.parameters)
+ */
+function findOutputParameterInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number },
+    parameterName: string
+): ParameterDefinition | undefined {
+    let inOutputsSection = false;
+    let inParametersSection = false;
+    let outputsIndent = 0;
+    let parametersIndent = 0;
+
+    debugLog('[findOutputParameterInRange] searching for:', parameterName, 'in range:', range);
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // outputs: セクションの検出
+        if (line.match(/^\s*outputs:/)) {
+            inOutputsSection = true;
+            outputsIndent = currentIndent;
+            inParametersSection = false;
+            debugLog('[findOutputParameterInRange] found outputs: at line', lineNum, 'indent:', outputsIndent);
+            continue;
+        }
+
+        // outputs セクション外に出た
+        if (inOutputsSection && line.trim() && currentIndent <= outputsIndent && !line.match(/^\s*outputs:/)) {
+            debugLog('[findOutputParameterInRange] left outputs section at line', lineNum, 'currentIndent:', currentIndent, 'outputsIndent:', outputsIndent);
+            inOutputsSection = false;
+            inParametersSection = false;
+        }
+
+        // parameters: セクションの検出
+        if (inOutputsSection && line.match(/^\s*parameters:/)) {
+            inParametersSection = true;
+            parametersIndent = currentIndent;
+            debugLog('[findOutputParameterInRange] found parameters: at line', lineNum, 'indent:', parametersIndent);
+            continue;
+        }
+
+        // parameters セクション外に出た
+        if (inParametersSection && line.trim() && currentIndent <= parametersIndent && !line.match(/^\s*parameters:/)) {
+            debugLog('[findOutputParameterInRange] left parameters section at line', lineNum);
+            inParametersSection = false;
+        }
+
+        // パラメータ定義の検出 (- name: xxx)
+        if (inParametersSection) {
+            debugLog('[findOutputParameterInRange] in parameters section, checking line', lineNum, ':', line.trim());
+            const paramMatch = line.match(/^\s*-\s*name:\s*([\w-]+)/);
+            debugLog('[findOutputParameterInRange] paramMatch:', paramMatch ? paramMatch[1] : 'null', 'target:', parameterName);
+            if (paramMatch && paramMatch[1] === parameterName) {
+                debugLog('[findOutputParameterInRange] FOUND parameter at line', lineNum);
+                const nameStart = line.indexOf(parameterName);
+
+                // パラメータのコメントを抽出（上/行末を分離）
+                const paramComments = extractParameterDescription(lines, lineNum, range.start);
+
+                // valueFrom を探す (次の行以降)
+                let valueFrom: string | undefined;
+                let valueAboveComment: string | undefined;
+                let valueInlineComment: string | undefined;
+                const paramIndent = getIndent(line);
+
+                for (let j = lineNum + 1; j <= range.end; j++) {
+                    const nextLine = lines[j];
+                    const nextIndent = getIndent(nextLine);
+
+                    // 空行はスキップ
+                    if (!nextLine.trim()) {
+                        continue;
+                    }
+
+                    // インデントが浅くなったらパラメータ定義の終わり
+                    if (nextIndent <= paramIndent) {
+                        break;
+                    }
+
+                    // valueFrom: セクションを検出
+                    if (nextLine.match(/^\s*valueFrom:/)) {
+                        // valueFrom の中身を探す
+                        const valueFromIndent = nextIndent;
+                        for (let k = j + 1; k <= range.end; k++) {
+                            const valueFromLine = lines[k];
+                            const valueFromLineIndent = getIndent(valueFromLine);
+
+                            if (!valueFromLine.trim()) {
+                                continue;
+                            }
+
+                            if (valueFromLineIndent <= valueFromIndent) {
+                                break;
+                            }
+
+                            // path:, expression:, parameter:, default: を検出
+                            const pathMatch = valueFromLine.match(/^\s*(path|expression|parameter|default):\s*(.+)/);
+                            if (pathMatch) {
+                                const valueType = pathMatch[1];
+                                let valueContent = pathMatch[2].trim();
+
+                                // 行末コメントを分離
+                                const commentMatch = valueContent.match(/^(.+?)\s*#\s*(.+)$/);
+                                if (commentMatch) {
+                                    valueContent = commentMatch[1].trim();
+                                    valueInlineComment = commentMatch[2].trim();
+                                }
+
+                                // 引用符を除去
+                                if ((valueContent.startsWith('"') && valueContent.endsWith('"')) ||
+                                    (valueContent.startsWith("'") && valueContent.endsWith("'"))) {
+                                    valueContent = valueContent.slice(1, -1);
+                                }
+
+                                valueFrom = `${valueType}: ${valueContent}`;
+
+                                // value の上の行のコメントも取得
+                                const valueComments = extractValueComments(lines, k, j + 1, valueInlineComment);
+                                valueAboveComment = valueComments.aboveComment;
+                                valueInlineComment = valueComments.inlineComment;
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+
+                return {
+                    name: parameterName,
+                    value: valueFrom,
+                    valueAboveComment,
+                    valueInlineComment,
+                    aboveComment: paramComments.aboveComment,
+                    inlineComment: paramComments.inlineComment,
+                    range: new vscode.Range(
+                        lineNum, nameStart,
+                        lineNum, nameStart + parameterName.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * ステップ/タスク参照からテンプレート名を解決
+ * steps.xxx または tasks.xxx の xxx からそのステップ/タスクが参照するテンプレート名を返す
+ */
+export function resolveStepOrTaskTemplate(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    stepOrTaskName: string,
+    isTask: boolean
+): string | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[resolveStepOrTaskTemplate] stepOrTaskName:', stepOrTaskName, 'isTask:', isTask, 'cursorLine:', position.line);
+
+    // カーソル位置を含むテンプレートの範囲を特定
+    const templateRange = findContainingTemplateRange(lines, position.line);
+    if (!templateRange) {
+        debugLog('[resolveStepOrTaskTemplate] template range not found');
+        return undefined;
+    }
+
+    debugLog('[resolveStepOrTaskTemplate] templateRange:', templateRange);
+
+    // ステップ/タスク定義を検索
+    const sectionKeyword = isTask ? 'tasks:' : 'steps:';
+    let inSection = false;
+    let sectionIndent = 0;
+    let foundStepOrTask = false;
+    let stepIndent = 0;
+
+    for (let lineNum = templateRange.start; lineNum <= templateRange.end; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // steps:/tasks: セクションの検出
+        if (line.match(new RegExp(`^\\s*${sectionKeyword.replace(':', '\\s*:')}`))) {
+            inSection = true;
+            sectionIndent = currentIndent;
+            debugLog('[resolveStepOrTaskTemplate] found section:', sectionKeyword, 'at line', lineNum);
+            continue;
+        }
+
+        // セクション外に出た
+        if (inSection && line.trim() && currentIndent <= sectionIndent && !line.match(new RegExp(`^\\s*${sectionKeyword}`))) {
+            inSection = false;
+            foundStepOrTask = false;
+        }
+
+        if (!inSection) continue;
+
+        // ステップ/タスク名の検出 (- name: xxx または - - name: xxx)
+        const nameMatch = line.match(/^\s*-\s*(?:-\s*)?name:\s*([\w-]+)/);
+        if (nameMatch) {
+            if (nameMatch[1] === stepOrTaskName) {
+                foundStepOrTask = true;
+                stepIndent = currentIndent;
+                debugLog('[resolveStepOrTaskTemplate] found step/task:', stepOrTaskName, 'at line', lineNum);
+            } else if (foundStepOrTask) {
+                // 別のステップ/タスクに入った
+                foundStepOrTask = false;
+            }
+            continue;
+        }
+
+        // template: の検出
+        if (foundStepOrTask) {
+            // インデントが浅くなったらステップ/タスク定義の終わり
+            if (line.trim() && currentIndent <= stepIndent) {
+                foundStepOrTask = false;
+                continue;
+            }
+
+            const templateMatch = line.match(/^\s*template:\s*([\w-]+)/);
+            if (templateMatch) {
+                debugLog('[resolveStepOrTaskTemplate] found template:', templateMatch[1]);
+                return templateMatch[1];
+            }
+        }
+    }
+
+    debugLog('[resolveStepOrTaskTemplate] template not found for', stepOrTaskName);
+    return undefined;
+}
+
+/**
+ * ステップ/タスク参照の出力パラメータ定義を検索
+ * {{steps.xxx.outputs.parameters.yyy}} または {{tasks.xxx.outputs.parameters.yyy}} の定義を検索
+ */
+export function findStepOutputParameterDefinition(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    stepOrTaskName: string,
+    parameterName: string,
+    isTask: boolean
+): ParameterDefinition | undefined {
+    debugLog('[findStepOutputParameterDefinition] step:', stepOrTaskName, 'param:', parameterName, 'isTask:', isTask);
+
+    // 1. ステップ/タスクが参照するテンプレート名を解決
+    const templateName = resolveStepOrTaskTemplate(document, position, stepOrTaskName, isTask);
+    if (!templateName) {
+        debugLog('[findStepOutputParameterDefinition] could not resolve template for step/task:', stepOrTaskName);
+        return undefined;
+    }
+
+    debugLog('[findStepOutputParameterDefinition] resolved template:', templateName);
+
+    // 2. そのテンプレートの outputs.parameters を検索
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    // テンプレート定義を検索
+    const templateRange = findTemplateRangeByName(lines, templateName, position.line);
+    if (!templateRange) {
+        debugLog('[findStepOutputParameterDefinition] template range not found for:', templateName);
+        return undefined;
+    }
+
+    debugLog('[findStepOutputParameterDefinition] template range:', templateRange);
+
+    // そのテンプレート内の outputs.parameters を検索
+    return findOutputParameterInRange(document, lines, templateRange, parameterName);
+}
+
+/**
+ * テンプレート名からテンプレートの範囲を検索
+ */
+function findTemplateRangeByName(
+    lines: string[],
+    templateName: string,
+    cursorLine: number
+): { start: number; end: number } | undefined {
+    // まず templates: セクションを見つける (カーソル位置から上方向に検索)
+    let templatesLine = -1;
+    let templatesIndent = 0;
+
+    for (let i = cursorLine; i >= 0; i--) {
+        const line = lines[i];
+
+        if (line.trim() === '---') {
+            break;
+        }
+
+        const templatesMatch = line.match(/^(\s*)templates:/);
+        if (templatesMatch) {
+            templatesLine = i;
+            templatesIndent = templatesMatch[1].length;
+            break;
+        }
+    }
+
+    if (templatesLine === -1) {
+        // 上に見つからなかった場合、下方向にも検索
+        for (let i = cursorLine; i < lines.length; i++) {
+            const line = lines[i];
+
+            if (line.trim() === '---') {
+                break;
+            }
+
+            const templatesMatch = line.match(/^(\s*)templates:/);
+            if (templatesMatch) {
+                templatesLine = i;
+                templatesIndent = templatesMatch[1].length;
+                break;
+            }
+        }
+    }
+
+    if (templatesLine === -1) {
+        debugLog('[findTemplateRangeByName] templates: not found');
+        return undefined;
+    }
+
+    const expectedTemplateIndent = templatesIndent + 4;
+
+    // 指定名のテンプレートを検索
+    for (let i = templatesLine + 1; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (line.trim() === '---') {
+            break;
+        }
+
+        // テンプレート定義の開始
+        const templateNameMatch = line.match(/^(\s*)-\s*name:\s*([\w-]+)/);
+        if (templateNameMatch) {
+            const indent = templateNameMatch[1].length;
+            const name = templateNameMatch[2];
+
+            if (Math.abs(indent - expectedTemplateIndent) <= 2 && name === templateName) {
+                // テンプレートの終了行を見つける
+                const templateIndent = indent;
+                let templateEndLine = lines.length - 1;
+
+                for (let j = i + 1; j < lines.length; j++) {
+                    const nextLine = lines[j];
+
+                    if (!nextLine.trim()) continue;
+
+                    if (nextLine.trim() === '---') {
+                        templateEndLine = j - 1;
+                        break;
+                    }
+
+                    const nextIndent = getIndent(nextLine);
+                    if (nextIndent <= templateIndent && nextLine.match(/^\s*-\s*name:/)) {
+                        templateEndLine = j - 1;
+                        break;
+                    }
+                }
+
+                debugLog('[findTemplateRangeByName] found template:', templateName, 'range:', { start: i, end: templateEndLine });
+                return { start: i, end: templateEndLine };
+            }
+        }
+    }
+
+    debugLog('[findTemplateRangeByName] template not found:', templateName);
+    return undefined;
 }
 
 /**
