@@ -272,3 +272,160 @@ spec:
         image: alpine:latest
         command: [echo]
         args: ["Data: {{inputs.parameters.data}}"]
+
+---
+# outputs.artifacts テスト用ワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: output-artifacts-test-
+  namespace: argo
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      steps:
+        - - name: generate
+            template: generate-artifact
+        - - name: consume
+            template: consume-artifact
+            arguments:
+              artifacts:
+                - name: input
+                  from: "{{steps.generate.outputs.artifacts.result-file}}"
+
+    # 出力アーティファクトを持つテンプレート
+    - name: generate-artifact
+      outputs:
+        artifacts:
+          # 生成した結果ファイル
+          - name: result-file  # メイン出力アーティファクト
+            path: /tmp/result.txt
+          - name: log-file
+            path: /tmp/log.txt
+      script:
+        image: alpine:latest
+        command: [sh]
+        source: |
+          echo "Data" > /tmp/result.txt
+          echo "Log" > /tmp/log.txt
+          # 自テンプレート内での参照
+          echo "Result artifact: {{outputs.artifacts.result-file}}"
+          echo "Log artifact: {{outputs.artifacts.log-file}}"
+
+    - name: consume-artifact
+      inputs:
+        artifacts:
+          - name: input
+            path: /tmp/input
+      container:
+        image: alpine:latest
+        command: [cat]
+        args: [/tmp/input]
+
+---
+# outputs.result テスト用ワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: output-result-test-
+  namespace: argo
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      steps:
+        - - name: run-script
+            template: script-runner
+        - - name: use-result
+            template: print-result
+            arguments:
+              parameters:
+                - name: data
+                  value: "{{steps.run-script.outputs.result}}"
+
+    # スクリプト結果を出力するテンプレート
+    - name: script-runner
+      script:
+        image: python:3.9
+        command: [python]
+        source: |
+          import json
+          result = {"status": "success", "count": 42}
+          print(json.dumps(result))
+
+    - name: print-result
+      inputs:
+        parameters:
+          - name: data
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Result: {{inputs.parameters.data}}"]
+
+---
+# DAG での outputs.artifacts テスト
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: dag-artifacts-test-
+  namespace: argo
+spec:
+  entrypoint: dag-main
+  templates:
+    - name: dag-main
+      dag:
+        tasks:
+          - name: task-generate
+            template: generate-artifact
+          - name: task-consume
+            template: consume-artifact
+            dependencies: [task-generate]
+            arguments:
+              artifacts:
+                - name: input
+                  from: "{{tasks.task-generate.outputs.artifacts.result-file}}"
+          - name: task-script
+            template: script-runner
+          - name: task-use-result
+            template: print-result
+            dependencies: [task-script]
+            arguments:
+              parameters:
+                - name: data
+                  value: "{{tasks.task-script.outputs.result}}"
+
+    - name: generate-artifact
+      outputs:
+        artifacts:
+          - name: result-file
+            path: /tmp/result.txt
+      script:
+        image: alpine:latest
+        command: [sh]
+        source: echo "dag-data" > /tmp/result.txt
+
+    - name: consume-artifact
+      inputs:
+        artifacts:
+          - name: input
+            path: /tmp/input
+      container:
+        image: alpine:latest
+        command: [cat]
+        args: [/tmp/input]
+
+    - name: script-runner
+      script:
+        image: python:3.9
+        command: [python]
+        source: print("dag-result")
+
+    - name: print-result
+      inputs:
+        parameters:
+          - name: data
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{inputs.parameters.data}}"]

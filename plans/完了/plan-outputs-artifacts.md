@@ -1639,22 +1639,140 @@ spec:
 
 ## 実装順序
 
-1. [ ] `argo-types.ts`: `ParameterReference` 型の拡張 (新しい type 追加)
-2. [ ] `argo-types.ts`: `ArtifactDefinition` 型の追加
-3. [ ] `argo-types.ts`: `ScriptResultDefinition` 型の追加
-4. [ ] `argo-yaml-parser.ts`: `findParameterReferenceAtPosition()` に新しいパターンを追加
-5. [ ] `argo-yaml-parser.ts`: `findOutputArtifactDefinitionInTemplate()` の実装
-6. [ ] `argo-yaml-parser.ts`: `findOutputArtifactInRange()` の実装
-7. [ ] `argo-yaml-parser.ts`: `findStepOutputArtifactDefinition()` の実装
-8. [ ] `argo-yaml-parser.ts`: `findScriptResultDefinition()` の実装
-9. [ ] `argo-yaml-parser.ts`: `findScriptInRange()` の実装
-10. [ ] `argo-definition-provider.ts`: 新しい参照タイプの処理を追加
-11. [ ] `argo-hover-provider.ts`: `createOutputArtifactHover()` の追加
-12. [ ] `argo-hover-provider.ts`: `createStepOutputArtifactHover()` の追加
-13. [ ] `argo-hover-provider.ts`: `createScriptResultHover()` の追加
-14. [ ] `samples/argo/workflow.yaml`: テスト用 YAML の追加
-15. [ ] `test/suite/argo/argo-outputs-artifacts.test.ts`: テストファイルの作成
-16. [ ] 動作確認
+1. [x] `argo-types.ts`: `ParameterReference` 型の拡張 (新しい type 追加)
+2. [x] `argo-types.ts`: `ArtifactDefinition` 型の追加
+3. [x] `argo-types.ts`: `ScriptResultDefinition` 型の追加
+4. [x] `argo-yaml-parser.ts`: `findParameterReferenceAtPosition()` に新しいパターンを追加
+5. [x] `argo-yaml-parser.ts`: `findOutputArtifactDefinitionInTemplate()` の実装
+6. [x] `argo-yaml-parser.ts`: `findOutputArtifactInRange()` の実装
+7. [x] `argo-yaml-parser.ts`: `findStepOutputArtifactDefinition()` の実装
+8. [x] `argo-yaml-parser.ts`: `findScriptResultDefinition()` の実装
+9. [x] `argo-yaml-parser.ts`: `findScriptInRange()` の実装
+10. [x] `argo-definition-provider.ts`: 新しい参照タイプの処理を追加
+11. [x] `argo-hover-provider.ts`: `createOutputArtifactHover()` の追加
+12. [x] `argo-hover-provider.ts`: `createStepOutputArtifactHover()` の追加
+13. [x] `argo-hover-provider.ts`: `createScriptResultHover()` の追加
+14. [x] `samples/argo/workflow.yaml`: テスト用 YAML の追加
+15. [x] `test/suite/argo/argo-outputs-artifacts.test.ts`: テストファイルの作成
+16. [x] 動作確認
+
+---
+
+## 実装完了記録
+
+**実装日**: 2026-01-25
+
+### 実装内容
+
+Argo Workflows の outputs 関連構文（artifacts と result）に対する定義ジャンプ（F12）とホバー表示機能を実装しました。
+
+#### サポートした構文
+
+| 構文 | 説明 | 実装状態 |
+|------|------|:--------:|
+| `{{outputs.artifacts.xxx}}` | 同テンプレート内の出力アーティファクト | ✅ |
+| `{{steps.xxx.outputs.artifacts.yyy}}` | ステップの出力アーティファクト | ✅ |
+| `{{steps.xxx.outputs.result}}` | ステップのスクリプト結果 | ✅ |
+| `{{tasks.xxx.outputs.artifacts.yyy}}` | タスクの出力アーティファクト | ✅ |
+| `{{tasks.xxx.outputs.result}}` | タスクのスクリプト結果 | ✅ |
+
+### 実装ファイル
+
+#### 型定義（src/argo/argo-types.ts）
+- ✅ `ParameterReference` 型に新しい type を追加
+  - `'outputs.artifacts'`
+  - `'steps.outputs.artifacts'`
+  - `'steps.outputs.result'`
+  - `'tasks.outputs.artifacts'`
+  - `'tasks.outputs.result'`
+- ✅ `ArtifactDefinition` 型を追加（name, path, コメント情報）
+- ✅ `ScriptResultDefinition` 型を追加（templateName, scriptLanguage, コメント情報）
+
+#### パーサー（src/argo/argo-yaml-parser.ts）
+- ✅ `findParameterReferenceAtPosition()` に5つの新しいパターンを追加
+- ✅ `findOutputArtifactDefinitionInTemplate()` - 同テンプレート内のアーティファクト定義検索
+- ✅ `findOutputArtifactInRange()` - 範囲内のアーティファクト定義検索
+- ✅ `findStepOutputArtifactDefinition()` - ステップ/タスクのアーティファクト定義検索
+- ✅ `findScriptResultDefinition()` - スクリプト結果定義検索
+- ✅ `findScriptInRange()` - script: セクション検索
+
+#### プロバイダー（src/argo/argo-definition-provider.ts）
+- ✅ 新しい参照タイプの処理を追加
+  - `outputs.artifacts`
+  - `steps.outputs.artifacts`
+  - `steps.outputs.result`
+  - `tasks.outputs.artifacts`
+  - `tasks.outputs.result`
+
+#### ホバープロバイダー（src/argo/argo-hover-provider.ts）
+- ✅ `createOutputArtifactHover()` - 出力アーティファクトのホバー情報生成
+- ✅ `createStepOutputArtifactHover()` - ステップ/タスクアーティファクトのホバー情報生成
+- ✅ `createScriptResultHover()` - スクリプト結果のホバー情報生成
+
+#### サンプル（samples/argo/workflow.yaml）
+- ✅ outputs.artifacts テスト用ワークフロー（steps）を追加
+- ✅ outputs.result テスト用ワークフロー（steps）を追加
+- ✅ DAG での outputs.artifacts/result テストを追加
+
+#### テスト（test/suite/argo/argo-outputs-artifacts.test.ts）
+- ✅ findParameterReferenceAtPosition のテスト（5パターン）
+- ✅ findOutputArtifactDefinitionInTemplate のテスト
+- ✅ findStepOutputArtifactDefinition のテスト
+- ✅ findScriptResultDefinition のテスト
+- ✅ エッジケースのテスト（未定義、非スクリプトテンプレート）
+
+### テスト結果
+
+```
+✓ 148 passing (10s)
+```
+
+すべてのテストが成功し、既存機能にも影響がないことを確認しました。
+
+### Go to Definition（F12）の動作
+
+| 参照構文 | ジャンプ先 |
+|----------|-----------|
+| `{{outputs.artifacts.result-file}}` | 同テンプレートの `outputs.artifacts[].name` |
+| `{{steps.gen-step.outputs.artifacts.result-file}}` | 参照先テンプレートの `outputs.artifacts[].name` |
+| `{{steps.run-script.outputs.result}}` | 参照先テンプレートの `script:` セクション |
+| `{{tasks.task-gen.outputs.artifacts.result-file}}` | 参照先テンプレートの `outputs.artifacts[].name` |
+| `{{tasks.task-script.outputs.result}}` | 参照先テンプレートの `script:` セクション |
+
+### ホバー表示内容
+
+#### outputs.artifacts
+- **タイトル**: "Argo Output Artifact"
+- **アーティファクト名**: 定義された名前
+- **パス**: `path` の値
+- **コメント**: 上コメント、行末コメント、パスのコメント
+- **定義位置**: 行番号
+
+#### steps/tasks.outputs.artifacts
+- **タイトル**: "Argo Step/Task Output Artifact"
+- **ステップ/タスク名**: 参照元の名前
+- **テンプレート名**: 解決されたテンプレート名
+- **アーティファクト情報**: name, path, コメント
+- **定義位置**: 行番号とテンプレート名
+
+#### steps/tasks.outputs.result
+- **タイトル**: "Argo Step/Task Script Result"
+- **ステップ/タスク名**: 参照元の名前
+- **テンプレート名**: 解決されたテンプレート名
+- **スクリプト言語**: command から推測（python, sh等）
+- **コメント**: テンプレートの説明コメント
+- **説明**: "The `result` output captures the last line of stdout from the script."
+- **定義位置**: script: セクションの行番号
+
+### サンプルファイルでの確認方法
+
+`samples/argo/workflow.yaml` を VS Code で開き、以下の行で動作を確認：
+
+1. **行295**: `{{steps.generate.outputs.artifacts.result-file}}` - F12 でジャンプ、ホバー表示
+2. **行313**: `{{outputs.artifacts.result-file}}` - F12 でジャンプ、ホバー表示
+3. **行345**: `{{steps.run-script.outputs.result}}` - F12 でジャンプ、ホバー表示
+4. **行387**: `{{tasks.task-generate.outputs.artifacts.result-file}}` - F12 でジャンプ、ホバー表示
+5. **行396**: `{{tasks.task-script.outputs.result}}` - F12 でジャンプ、ホバー表示
 
 ---
 
@@ -1664,3 +1782,5 @@ spec:
 - `outputs.result` はスクリプトテンプレートでのみ有効なため、`script:` セクションの有無を確認
 - Helm テンプレートでも動作する設計（テキストベースパーサー使用）
 - ハイフンを含む名前に対応 (`[\w-]+` パターン)
+- デバッグログは本番環境では無効化済み（`DEBUG_ARGO_PARSER = false`）
+- コンパイルエラーなし、すべてのテストが成功

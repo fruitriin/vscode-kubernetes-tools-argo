@@ -8,6 +8,9 @@ import {
     findParameterDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
+    findOutputArtifactDefinitionInTemplate,
+    findStepOutputArtifactDefinition,
+    findScriptResultDefinition,
     resolveStepOrTaskTemplate,
     findItemVariableReferenceAtPosition,
     findItemSourceDefinition
@@ -82,10 +85,20 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
                 return this.createInputParameterHover(document, position, paramRef);
             } else if (paramRef.type === 'outputs.parameters') {
                 return this.createOutputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'outputs.artifacts') {
+                return this.createOutputArtifactHover(document, position, paramRef);
             } else if (paramRef.type === 'steps.outputs.parameters' && paramRef.stepOrTaskName) {
                 return this.createStepOutputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'steps.outputs.artifacts' && paramRef.stepOrTaskName) {
+                return this.createStepOutputArtifactHover(document, position, paramRef);
+            } else if (paramRef.type === 'steps.outputs.result' && paramRef.stepOrTaskName) {
+                return this.createScriptResultHover(document, position, paramRef);
             } else if (paramRef.type === 'tasks.outputs.parameters' && paramRef.stepOrTaskName) {
                 return this.createStepOutputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'tasks.outputs.artifacts' && paramRef.stepOrTaskName) {
+                return this.createStepOutputArtifactHover(document, position, paramRef);
+            } else if (paramRef.type === 'tasks.outputs.result' && paramRef.stepOrTaskName) {
+                return this.createScriptResultHover(document, position, paramRef);
             }
         }
 
@@ -626,5 +639,184 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         }
 
         return new vscode.Hover(md, itemRef.range);
+    }
+
+    /**
+     * 出力アーティファクト参照 ({{outputs.artifacts.xxx}}) のホバー内容を生成
+     */
+    private createOutputArtifactHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const definition = findOutputArtifactDefinitionInTemplate(
+            document, position, paramRef.parameterName
+        );
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo Output Artifact**\n\n`);
+
+        if (definition) {
+            const yamlLines: string[] = [];
+
+            if (definition.aboveComment) {
+                for (const line of definition.aboveComment.split('\n')) {
+                    yamlLines.push(`# ${line}`);
+                }
+            }
+
+            if (definition.inlineComment) {
+                yamlLines.push(`- name: ${paramRef.parameterName}  # ${definition.inlineComment}`);
+            } else {
+                yamlLines.push(`- name: ${paramRef.parameterName}`);
+            }
+
+            if (definition.path !== undefined) {
+                if (definition.pathAboveComment) {
+                    for (const line of definition.pathAboveComment.split('\n')) {
+                        yamlLines.push(`  # ${line}`);
+                    }
+                }
+
+                const pathStr = definition.path.includes(' ')
+                    ? `"${definition.path}"`
+                    : definition.path;
+                if (definition.pathInlineComment) {
+                    yamlLines.push(`  path: ${pathStr}  # ${definition.pathInlineComment}`);
+                } else {
+                    yamlLines.push(`  path: ${pathStr}`);
+                }
+            }
+
+            md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber} in this template`);
+        } else {
+            md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
+            md.appendMarkdown(`Artifact not found in this template`);
+        }
+
+        return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * ステップ/タスク出力アーティファクト参照のホバー内容を生成
+     */
+    private createStepOutputArtifactHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const isTask = paramRef.type === 'tasks.outputs.artifacts';
+        const stepOrTaskName = paramRef.stepOrTaskName!;
+        const stepOrTaskLabel = isTask ? 'Task' : 'Step';
+
+        const templateName = resolveStepOrTaskTemplate(document, position, stepOrTaskName, isTask);
+        const definition = findStepOutputArtifactDefinition(
+            document, position, stepOrTaskName, paramRef.parameterName, isTask
+        );
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo ${stepOrTaskLabel} Output Artifact**\n\n`);
+        md.appendMarkdown(`${stepOrTaskLabel}: \`${stepOrTaskName}\`\n\n`);
+
+        if (templateName) {
+            md.appendMarkdown(`Template: \`${templateName}\`\n\n`);
+        }
+
+        if (definition) {
+            const yamlLines: string[] = [];
+
+            if (definition.aboveComment) {
+                for (const line of definition.aboveComment.split('\n')) {
+                    yamlLines.push(`# ${line}`);
+                }
+            }
+
+            if (definition.inlineComment) {
+                yamlLines.push(`- name: ${paramRef.parameterName}  # ${definition.inlineComment}`);
+            } else {
+                yamlLines.push(`- name: ${paramRef.parameterName}`);
+            }
+
+            if (definition.path !== undefined) {
+                if (definition.pathAboveComment) {
+                    for (const line of definition.pathAboveComment.split('\n')) {
+                        yamlLines.push(`  # ${line}`);
+                    }
+                }
+
+                const pathStr = definition.path.includes(' ')
+                    ? `"${definition.path}"`
+                    : definition.path;
+                if (definition.pathInlineComment) {
+                    yamlLines.push(`  path: ${pathStr}  # ${definition.pathInlineComment}`);
+                } else {
+                    yamlLines.push(`  path: ${pathStr}`);
+                }
+            }
+
+            md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber} in template \`${templateName}\``);
+        } else {
+            md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
+            if (templateName) {
+                md.appendMarkdown(`Artifact not found in template \`${templateName}\``);
+            } else {
+                md.appendMarkdown(`Could not resolve template for ${stepOrTaskLabel.toLowerCase()} \`${stepOrTaskName}\``);
+            }
+        }
+
+        return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * スクリプト結果参照 ({{steps.xxx.outputs.result}}) のホバー内容を生成
+     */
+    private createScriptResultHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const isTask = paramRef.type === 'tasks.outputs.result';
+        const stepOrTaskName = paramRef.stepOrTaskName!;
+        const stepOrTaskLabel = isTask ? 'Task' : 'Step';
+
+        const definition = findScriptResultDefinition(document, position, stepOrTaskName, isTask);
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo ${stepOrTaskLabel} Script Result**\n\n`);
+        md.appendMarkdown(`${stepOrTaskLabel}: \`${stepOrTaskName}\`\n\n`);
+
+        if (definition) {
+            md.appendMarkdown(`Template: \`${definition.templateName}\`\n\n`);
+
+            if (definition.scriptLanguage) {
+                md.appendMarkdown(`Script Language: \`${definition.scriptLanguage}\`\n\n`);
+            }
+
+            // script テンプレートの説明
+            if (definition.aboveComment || definition.inlineComment) {
+                if (definition.aboveComment) {
+                    md.appendMarkdown(`${definition.aboveComment}\n\n`);
+                }
+                if (definition.inlineComment) {
+                    md.appendMarkdown(`*${definition.inlineComment}*\n\n`);
+                }
+            }
+
+            md.appendMarkdown(`\n*The \`result\` output captures the last line of stdout from the script.*\n`);
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nScript defined at line ${lineNumber}`);
+        } else {
+            md.appendMarkdown(`Could not find script template for ${stepOrTaskLabel.toLowerCase()} \`${stepOrTaskName}\`\n\n`);
+            md.appendMarkdown(`*Note: \`outputs.result\` is only available for script templates.*`);
+        }
+
+        return new vscode.Hover(md, paramRef.range);
     }
 }

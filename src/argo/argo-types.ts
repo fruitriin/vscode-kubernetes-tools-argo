@@ -50,8 +50,17 @@ export interface TemplateReference {
  */
 export interface ParameterReference {
     /** 参照タイプ */
-    type: 'inputs.parameters' | 'outputs.parameters' | 'steps.outputs.parameters' | 'tasks.outputs.parameters';
-    /** パラメータ名 */
+    type: 'inputs.parameters'
+        | 'inputs.artifacts'
+        | 'outputs.parameters'
+        | 'outputs.artifacts'
+        | 'steps.outputs.parameters'
+        | 'steps.outputs.artifacts'
+        | 'steps.outputs.result'
+        | 'tasks.outputs.parameters'
+        | 'tasks.outputs.artifacts'
+        | 'tasks.outputs.result';
+    /** パラメータ名（アーティファクト名も含む） */
     parameterName: string;
     /** ステップ名またはタスク名 (steps/tasks タイプの場合) */
     stepOrTaskName?: string;
@@ -76,6 +85,46 @@ export interface ParameterDefinition {
     /** パラメータの行末コメント (あれば) */
     inlineComment?: string;
     /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}
+
+/**
+ * アーティファクト定義の情報
+ */
+export interface ArtifactDefinition {
+    /** アーティファクト名 */
+    name: string;
+    /** パス (outputs.artifacts の場合) */
+    path?: string;
+    /** パスの上のコメント */
+    pathAboveComment?: string;
+    /** パスの行末コメント */
+    pathInlineComment?: string;
+    /** アーティファクトの上のコメント */
+    aboveComment?: string;
+    /** アーティファクトの行末コメント */
+    inlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}
+
+/**
+ * スクリプト結果定義の情報
+ */
+export interface ScriptResultDefinition {
+    /** テンプレート名 */
+    templateName: string;
+    /** スクリプト言語 (python, sh, など) */
+    scriptLanguage?: string;
+    /** テンプレートの上のコメント */
+    aboveComment?: string;
+    /** テンプレートの行末コメント */
+    inlineComment?: string;
+    /** script: セクションの位置 */
     range: vscode.Range;
     /** ファイルURI */
     uri: vscode.Uri;

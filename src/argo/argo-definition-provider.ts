@@ -8,6 +8,9 @@ import {
     findParameterDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
+    findOutputArtifactDefinitionInTemplate,
+    findStepOutputArtifactDefinition,
+    findScriptResultDefinition,
     findItemVariableReferenceAtPosition,
     findItemSourceDefinition
 } from './argo-yaml-parser';
@@ -71,32 +74,88 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
         // 2. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
-            let definition;
             if (paramRef.type === 'inputs.parameters') {
                 // {{inputs.parameters.xxx}}
-                definition = findParameterDefinitionInTemplate(
+                const definition = findParameterDefinitionInTemplate(
                     document, position, paramRef.parameterName
                 );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+                return undefined;
             } else if (paramRef.type === 'outputs.parameters') {
                 // {{outputs.parameters.xxx}}
-                definition = findOutputParameterDefinitionInTemplate(
+                const definition = findOutputParameterDefinitionInTemplate(
                     document, position, paramRef.parameterName
                 );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+                return undefined;
+            } else if (paramRef.type === 'outputs.artifacts') {
+                // {{outputs.artifacts.xxx}}
+                const artifactDef = findOutputArtifactDefinitionInTemplate(
+                    document, position, paramRef.parameterName
+                );
+                if (artifactDef) {
+                    return new vscode.Location(artifactDef.uri, artifactDef.range);
+                }
+                return undefined;
             } else if (paramRef.type === 'steps.outputs.parameters' && paramRef.stepOrTaskName) {
                 // {{steps.xxx.outputs.parameters.yyy}}
-                definition = findStepOutputParameterDefinition(
+                const definition = findStepOutputParameterDefinition(
                     document, position, paramRef.stepOrTaskName, paramRef.parameterName, false
                 );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+                return undefined;
+            } else if (paramRef.type === 'steps.outputs.artifacts' && paramRef.stepOrTaskName) {
+                // {{steps.xxx.outputs.artifacts.yyy}}
+                const artifactDef = findStepOutputArtifactDefinition(
+                    document, position, paramRef.stepOrTaskName, paramRef.parameterName, false
+                );
+                if (artifactDef) {
+                    return new vscode.Location(artifactDef.uri, artifactDef.range);
+                }
+                return undefined;
+            } else if (paramRef.type === 'steps.outputs.result' && paramRef.stepOrTaskName) {
+                // {{steps.xxx.outputs.result}}
+                const scriptDef = findScriptResultDefinition(
+                    document, position, paramRef.stepOrTaskName, false
+                );
+                if (scriptDef) {
+                    return new vscode.Location(scriptDef.uri, scriptDef.range);
+                }
+                return undefined;
             } else if (paramRef.type === 'tasks.outputs.parameters' && paramRef.stepOrTaskName) {
                 // {{tasks.xxx.outputs.parameters.yyy}}
-                definition = findStepOutputParameterDefinition(
+                const definition = findStepOutputParameterDefinition(
                     document, position, paramRef.stepOrTaskName, paramRef.parameterName, true
                 );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+                return undefined;
+            } else if (paramRef.type === 'tasks.outputs.artifacts' && paramRef.stepOrTaskName) {
+                // {{tasks.xxx.outputs.artifacts.yyy}}
+                const artifactDef = findStepOutputArtifactDefinition(
+                    document, position, paramRef.stepOrTaskName, paramRef.parameterName, true
+                );
+                if (artifactDef) {
+                    return new vscode.Location(artifactDef.uri, artifactDef.range);
+                }
+                return undefined;
+            } else if (paramRef.type === 'tasks.outputs.result' && paramRef.stepOrTaskName) {
+                // {{tasks.xxx.outputs.result}}
+                const scriptDef = findScriptResultDefinition(
+                    document, position, paramRef.stepOrTaskName, true
+                );
+                if (scriptDef) {
+                    return new vscode.Location(scriptDef.uri, scriptDef.range);
+                }
+                return undefined;
             }
-            if (definition) {
-                return new vscode.Location(definition.uri, definition.range);
-            }
-            return undefined;
         }
 
         // 3. テンプレート参照をチェック

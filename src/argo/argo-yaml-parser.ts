@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as yl from '../yaml-support/yaml-locator';
-import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue } from './argo-types';
+import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ArtifactDefinition, ScriptResultDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue } from './argo-types';
 
 /** デバッグログを有効にするフラグ（開発時のみ true に設定） */
 const DEBUG_ARGO_PARSER = false;
@@ -680,6 +680,117 @@ export function findParameterReferenceAtPosition(
                 range: new vscode.Range(
                     position.line, paramStart,
                     position.line, paramEnd
+                )
+            };
+        }
+    }
+
+    // パターン5: {{outputs.artifacts.アーティファクト名}}
+    const outputArtifactsRegex = /\{\{outputs\.artifacts\.([\w-]+)\}\}/g;
+    while ((match = outputArtifactsRegex.exec(line)) !== null) {
+        const artifactName = match[1];
+        const artifactStart = match.index + '{{outputs.artifacts.'.length;
+        const artifactEnd = artifactStart + artifactName.length;
+
+        debugLog('[findParameterReferenceAtPosition] outputs.artifacts match:', artifactName, 'range:', artifactStart, '-', artifactEnd, 'cursor:', offset);
+
+        if (offset >= artifactStart && offset <= artifactEnd) {
+            return {
+                type: 'outputs.artifacts',
+                parameterName: artifactName,
+                range: new vscode.Range(
+                    position.line, artifactStart,
+                    position.line, artifactEnd
+                )
+            };
+        }
+    }
+
+    // パターン6: {{steps.ステップ名.outputs.artifacts.アーティファクト名}}
+    const stepsArtifactsRegex = /\{\{steps\.([\w-]+)\.outputs\.artifacts\.([\w-]+)\}\}/g;
+    while ((match = stepsArtifactsRegex.exec(line)) !== null) {
+        const stepName = match[1];
+        const artifactName = match[2];
+        const artifactStart = match.index + '{{steps.'.length + stepName.length + '.outputs.artifacts.'.length;
+        const artifactEnd = artifactStart + artifactName.length;
+
+        debugLog('[findParameterReferenceAtPosition] steps.outputs.artifacts match:', stepName, artifactName, 'range:', artifactStart, '-', artifactEnd, 'cursor:', offset);
+
+        if (offset >= artifactStart && offset <= artifactEnd) {
+            return {
+                type: 'steps.outputs.artifacts',
+                parameterName: artifactName,
+                stepOrTaskName: stepName,
+                range: new vscode.Range(
+                    position.line, artifactStart,
+                    position.line, artifactEnd
+                )
+            };
+        }
+    }
+
+    // パターン7: {{steps.ステップ名.outputs.result}}
+    const stepsResultRegex = /\{\{steps\.([\w-]+)\.outputs\.result\}\}/g;
+    while ((match = stepsResultRegex.exec(line)) !== null) {
+        const stepName = match[1];
+        const resultStart = match.index + '{{steps.'.length + stepName.length + '.outputs.'.length;
+        const resultEnd = resultStart + 'result'.length;
+
+        debugLog('[findParameterReferenceAtPosition] steps.outputs.result match:', stepName, 'range:', resultStart, '-', resultEnd, 'cursor:', offset);
+
+        if (offset >= resultStart && offset <= resultEnd) {
+            return {
+                type: 'steps.outputs.result',
+                parameterName: 'result',
+                stepOrTaskName: stepName,
+                range: new vscode.Range(
+                    position.line, resultStart,
+                    position.line, resultEnd
+                )
+            };
+        }
+    }
+
+    // パターン8: {{tasks.タスク名.outputs.artifacts.アーティファクト名}}
+    const tasksArtifactsRegex = /\{\{tasks\.([\w-]+)\.outputs\.artifacts\.([\w-]+)\}\}/g;
+    while ((match = tasksArtifactsRegex.exec(line)) !== null) {
+        const taskName = match[1];
+        const artifactName = match[2];
+        const artifactStart = match.index + '{{tasks.'.length + taskName.length + '.outputs.artifacts.'.length;
+        const artifactEnd = artifactStart + artifactName.length;
+
+        debugLog('[findParameterReferenceAtPosition] tasks.outputs.artifacts match:', taskName, artifactName, 'range:', artifactStart, '-', artifactEnd, 'cursor:', offset);
+
+        if (offset >= artifactStart && offset <= artifactEnd) {
+            return {
+                type: 'tasks.outputs.artifacts',
+                parameterName: artifactName,
+                stepOrTaskName: taskName,
+                range: new vscode.Range(
+                    position.line, artifactStart,
+                    position.line, artifactEnd
+                )
+            };
+        }
+    }
+
+    // パターン9: {{tasks.タスク名.outputs.result}}
+    const tasksResultRegex = /\{\{tasks\.([\w-]+)\.outputs\.result\}\}/g;
+    while ((match = tasksResultRegex.exec(line)) !== null) {
+        const taskName = match[1];
+        const resultStart = match.index + '{{tasks.'.length + taskName.length + '.outputs.'.length;
+        const resultEnd = resultStart + 'result'.length;
+
+        debugLog('[findParameterReferenceAtPosition] tasks.outputs.result match:', taskName, 'range:', resultStart, '-', resultEnd, 'cursor:', offset);
+
+        if (offset >= resultStart && offset <= resultEnd) {
+            return {
+                type: 'tasks.outputs.result',
+                parameterName: 'result',
+                stepOrTaskName: taskName,
+                range: new vscode.Range(
+                    position.line, resultStart,
+                    position.line, resultEnd
                 )
             };
         }
@@ -1844,4 +1955,290 @@ function extractLineComments(
         aboveComment: aboveComments.length > 0 ? aboveComments.join('\n') : undefined,
         inlineComment
     };
+}
+
+/**
+ * カーソル位置を含むテンプレート内から、指定名の出力アーティファクト定義を検索
+ */
+export function findOutputArtifactDefinitionInTemplate(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    artifactName: string
+): ArtifactDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[findOutputArtifactDefinitionInTemplate] artifactName:', artifactName, 'cursorLine:', position.line);
+
+    const templateRange = findContainingTemplateRange(lines, position.line);
+    debugLog('[findOutputArtifactDefinitionInTemplate] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    const result = findOutputArtifactInRange(document, lines, templateRange, artifactName);
+    debugLog('[findOutputArtifactDefinitionInTemplate] result:', result);
+    return result;
+}
+
+/**
+ * 指定範囲内から出力アーティファクト定義を検索 (outputs.artifacts)
+ */
+function findOutputArtifactInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number },
+    artifactName: string
+): ArtifactDefinition | undefined {
+    let inOutputsSection = false;
+    let inArtifactsSection = false;
+    let outputsIndent = 0;
+    let artifactsIndent = 0;
+
+    debugLog('[findOutputArtifactInRange] searching for:', artifactName, 'in range:', range);
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // outputs: セクションの検出
+        if (line.match(/^\s*outputs:/)) {
+            inOutputsSection = true;
+            outputsIndent = currentIndent;
+            inArtifactsSection = false;
+            debugLog('[findOutputArtifactInRange] found outputs: at line', lineNum, 'indent:', outputsIndent);
+            continue;
+        }
+
+        // outputs セクション外に出た
+        if (inOutputsSection && line.trim() && currentIndent <= outputsIndent && !line.match(/^\s*outputs:/)) {
+            debugLog('[findOutputArtifactInRange] left outputs section at line', lineNum);
+            inOutputsSection = false;
+            inArtifactsSection = false;
+        }
+
+        // artifacts: セクションの検出
+        if (inOutputsSection && line.match(/^\s*artifacts:/)) {
+            inArtifactsSection = true;
+            artifactsIndent = currentIndent;
+            debugLog('[findOutputArtifactInRange] found artifacts: at line', lineNum, 'indent:', artifactsIndent);
+            continue;
+        }
+
+        // artifacts セクション外に出た
+        if (inArtifactsSection && line.trim() && currentIndent <= artifactsIndent && !line.match(/^\s*artifacts:/)) {
+            debugLog('[findOutputArtifactInRange] left artifacts section at line', lineNum);
+            inArtifactsSection = false;
+        }
+
+        // アーティファクト定義の検出 (- name: xxx)
+        if (inArtifactsSection) {
+            debugLog('[findOutputArtifactInRange] in artifacts section, checking line', lineNum, ':', line.trim());
+            const artifactMatch = line.match(/^\s*-\s*name:\s*([\w-]+)/);
+            debugLog('[findOutputArtifactInRange] artifactMatch:', artifactMatch ? artifactMatch[1] : 'null', 'target:', artifactName);
+            if (artifactMatch && artifactMatch[1] === artifactName) {
+                debugLog('[findOutputArtifactInRange] FOUND artifact at line', lineNum);
+                const nameStart = line.indexOf(artifactName);
+
+                // コメントを抽出
+                const comments = extractParameterDescription(lines, lineNum, range.start);
+
+                // path を探す
+                let path: string | undefined;
+                let pathAboveComment: string | undefined;
+                let pathInlineComment: string | undefined;
+                const artifactIndent = getIndent(line);
+
+                for (let j = lineNum + 1; j <= range.end; j++) {
+                    const nextLine = lines[j];
+                    const nextIndent = getIndent(nextLine);
+
+                    if (!nextLine.trim()) {
+                        continue;
+                    }
+                    if (nextIndent <= artifactIndent) {
+                        break;
+                    }
+
+                    const pathMatch = nextLine.match(/^\s*path:\s*(.+)/);
+                    if (pathMatch) {
+                        path = pathMatch[1].trim();
+                        // 行末コメントを分離
+                        const commentMatch = path.match(/^(.+?)\s*#\s*(.+)$/);
+                        if (commentMatch) {
+                            path = commentMatch[1].trim();
+                            pathInlineComment = commentMatch[2].trim();
+                        }
+                        // 引用符を除去
+                        if ((path.startsWith('"') && path.endsWith('"')) ||
+                            (path.startsWith("'") && path.endsWith("'"))) {
+                            path = path.slice(1, -1);
+                        }
+                        // path の上のコメントを取得
+                        const pathComments = extractValueComments(lines, j, lineNum + 1, pathInlineComment);
+                        pathAboveComment = pathComments.aboveComment;
+                        pathInlineComment = pathComments.inlineComment;
+                        break;
+                    }
+                }
+
+                return {
+                    name: artifactName,
+                    path,
+                    pathAboveComment,
+                    pathInlineComment,
+                    aboveComment: comments.aboveComment,
+                    inlineComment: comments.inlineComment,
+                    range: new vscode.Range(
+                        lineNum, nameStart,
+                        lineNum, nameStart + artifactName.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * ステップ/タスク参照の出力アーティファクト定義を検索
+ */
+export function findStepOutputArtifactDefinition(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    stepOrTaskName: string,
+    artifactName: string,
+    isTask: boolean
+): ArtifactDefinition | undefined {
+    debugLog('[findStepOutputArtifactDefinition] stepOrTaskName:', stepOrTaskName, 'artifactName:', artifactName, 'isTask:', isTask);
+
+    // 1. ステップ/タスクが参照するテンプレート名を解決 (既存関数を再利用)
+    const templateName = resolveStepOrTaskTemplate(document, position, stepOrTaskName, isTask);
+    debugLog('[findStepOutputArtifactDefinition] resolved templateName:', templateName);
+    if (!templateName) {
+        return undefined;
+    }
+
+    // 2. そのテンプレートの outputs.artifacts を検索
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    const templateRange = findTemplateRangeByName(lines, templateName, position.line);
+    debugLog('[findStepOutputArtifactDefinition] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    const result = findOutputArtifactInRange(document, lines, templateRange, artifactName);
+    debugLog('[findStepOutputArtifactDefinition] result:', result);
+    return result;
+}
+
+/**
+ * ステップ/タスクのスクリプト結果 (outputs.result) 定義を検索
+ * 注: outputs.result はスクリプトテンプレートで暗黙的に存在する
+ */
+export function findScriptResultDefinition(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    stepOrTaskName: string,
+    isTask: boolean
+): ScriptResultDefinition | undefined {
+    debugLog('[findScriptResultDefinition] stepOrTaskName:', stepOrTaskName, 'isTask:', isTask);
+
+    // 1. ステップ/タスクが参照するテンプレート名を解決
+    const templateName = resolveStepOrTaskTemplate(document, position, stepOrTaskName, isTask);
+    debugLog('[findScriptResultDefinition] resolved templateName:', templateName);
+    if (!templateName) {
+        return undefined;
+    }
+
+    // 2. そのテンプレートの script: セクションを検索
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    const templateRange = findTemplateRangeByName(lines, templateName, position.line);
+    debugLog('[findScriptResultDefinition] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    const result = findScriptInRange(document, lines, templateRange, templateName);
+    debugLog('[findScriptResultDefinition] result:', result);
+    return result;
+}
+
+/**
+ * テンプレート範囲内から script: セクションを検索
+ */
+function findScriptInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number },
+    templateName: string
+): ScriptResultDefinition | undefined {
+    debugLog('[findScriptInRange] searching in range:', range, 'templateName:', templateName);
+
+    // テンプレート定義行 (- name: xxx) を見つける
+    let nameLineNum = range.start;
+    for (let i = range.start; i <= range.end; i++) {
+        if (lines[i].match(/^\s*-\s*name:/)) {
+            nameLineNum = i;
+            break;
+        }
+    }
+
+    // テンプレートのコメントを取得
+    const templateComments = extractTemplateComments(lines, nameLineNum);
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+
+        // script: セクションの検出
+        if (line.match(/^\s*script:/)) {
+            debugLog('[findScriptInRange] found script: at line', lineNum);
+
+            // command を探して言語を推測
+            let scriptLanguage: string | undefined;
+            const scriptIndent = getIndent(line);
+
+            for (let j = lineNum + 1; j <= range.end; j++) {
+                const nextLine = lines[j];
+                const nextIndent = getIndent(nextLine);
+
+                if (!nextLine.trim()) {
+                    continue;
+                }
+                if (nextIndent <= scriptIndent) {
+                    break;
+                }
+
+                const commandMatch = nextLine.match(/^\s*command:\s*\[(.+)\]/);
+                if (commandMatch) {
+                    const commands = commandMatch[1].split(',').map(c => c.trim().replace(/['"]/g, ''));
+                    // 最初のコマンドから言語を推測
+                    scriptLanguage = commands[0];
+                    debugLog('[findScriptInRange] found command, language:', scriptLanguage);
+                    break;
+                }
+            }
+
+            return {
+                templateName,
+                scriptLanguage,
+                aboveComment: templateComments.aboveComment,
+                inlineComment: templateComments.inlineComment,
+                range: new vscode.Range(
+                    lineNum, getIndent(line),
+                    lineNum, line.trimEnd().length
+                ),
+                uri: document.uri
+            };
+        }
+    }
+
+    debugLog('[findScriptInRange] script: not found');
+    return undefined;
 }
