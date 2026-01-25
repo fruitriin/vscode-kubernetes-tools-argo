@@ -1,5 +1,26 @@
 # Change Log
 
+## [1.3.29-argo.9]
+
+### Refactoring
+* **argo-hover-providerをモジュール構造に分割** - 1086行の単一ファイルを6つの機能別モジュールに分割
+  * `index.ts`: メインプロバイダー（ルーティングロジック）
+  * `hover-utils.ts`: 共通YAML生成ユーティリティ
+  * `template-hovers.ts`: テンプレート参照ホバー生成
+  * `parameter-hovers.ts`: パラメータ・アーティファクトホバー生成
+  * `workflow-variable-hovers.ts`: Workflow変数ホバー生成
+  * `helm-hovers.ts`: Helm関連ホバー生成
+  * **効果**: 可読性向上（最大450行/ファイル）、保守性向上（機能別に明確に分離）、テスト容易性（各モジュールが独立）、再利用性（共通処理の統一）
+  * 全146個のテストが引き続き通過することを確認
+
+### Bug Fixes
+* `argo-yaml-parser/parameter-features.ts`の未使用import（`findVariableAtOffset`）を削除
+
+### Documentation
+* プランファイル名を統一（`configmap-support-plan.md` → `plan-configmap-support.md`）
+
+Contributors: 果物リン(FruitRiin), Claude Sonnet 4.5
+
 ## [1.3.29-argo.8]
 
 ### Performance
