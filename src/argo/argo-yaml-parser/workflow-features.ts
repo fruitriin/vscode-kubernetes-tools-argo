@@ -15,6 +15,8 @@ import * as vscode from 'vscode';
 import {
     WorkflowVariableReference,
     WorkflowParameterDefinition,
+    WorkflowLabelDefinition,
+    WorkflowAnnotationDefinition,
     ParameterDefinition,
     ArtifactDefinition,
     ScriptResultDefinition
@@ -26,7 +28,8 @@ import {
     extractValueComments,
     extractTemplateComments,
     unquoteValue,
-    splitInlineComment
+    splitInlineComment,
+    findContainingTemplateRange
 } from './utils';
 import { findTemplateRangeByName } from './template-features';
 import { findOutputParameterInRange, findOutputArtifactInRange } from './parameter-features';
@@ -599,5 +602,209 @@ function findScriptInRange(
     }
 
     debugLog('[findScriptInRange] script: not found');
+    return undefined;
+}
+
+// ============================================================================
+// Workflowラベル/アノテーション定義検索
+// ============================================================================
+
+/**
+ * ドキュメント内から workflow.labels の定義を検索
+ * (metadata.labels セクション)
+ */
+export function findWorkflowLabelDefinition(
+    document: vscode.TextDocument,
+    labelKey: string
+): WorkflowLabelDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    let inMetadata = false;
+    let inLabels = false;
+    let metadataIndent = 0;
+    let labelsIndent = 0;
+
+    for (let lineNum = 0; lineNum < lines.length; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            inMetadata = false;
+            inLabels = false;
+            continue;
+        }
+
+        // metadata: セクションの検出
+        if (line.match(/^metadata:/)) {
+            inMetadata = true;
+            metadataIndent = 0;
+            inLabels = false;
+            continue;
+        }
+
+        // metadata セクション外に出た
+        if (inMetadata && line.trim() && currentIndent <= metadataIndent && !line.match(/^metadata:/)) {
+            inMetadata = false;
+            inLabels = false;
+        }
+
+        // labels: セクションの検出
+        if (inMetadata && line.match(/^\s*labels:/)) {
+            inLabels = true;
+            labelsIndent = currentIndent;
+            continue;
+        }
+
+        // labels セクション外に出た
+        if (inLabels && line.trim() && currentIndent <= labelsIndent && !line.match(/^\s*labels:/)) {
+            inLabels = false;
+        }
+
+        // ラベル定義の検出
+        if (inLabels) {
+            const labelMatch = line.match(/^\s*([\w.-]+):\s*(.+)?/);
+            if (labelMatch && labelMatch[1] === labelKey) {
+                const keyStart = line.indexOf(labelKey);
+                const valueStr = labelMatch[2];
+
+                // 行末コメントを分離し、引用符を除去
+                let value: string | undefined;
+                let inlineComment: string | undefined;
+                if (valueStr) {
+                    const split = splitInlineComment(valueStr);
+                    value = unquoteValue(split.value);
+                    inlineComment = split.inlineComment;
+                }
+
+                // 上のコメントを抽出
+                let aboveComment: string | undefined;
+                for (let j = lineNum - 1; j >= 0; j--) {
+                    const prevLine = lines[j];
+                    if (!prevLine.trim()) continue;
+                    if (prevLine.trim().startsWith('#')) {
+                        const commentText = prevLine.trim().substring(1).trim();
+                        aboveComment = aboveComment ? `${commentText}\n${aboveComment}` : commentText;
+                    } else {
+                        break;
+                    }
+                }
+
+                return {
+                    key: labelKey,
+                    value,
+                    aboveComment,
+                    inlineComment,
+                    range: new vscode.Range(
+                        lineNum, keyStart,
+                        lineNum, keyStart + labelKey.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * ドキュメント内から workflow.annotations の定義を検索
+ * (metadata.annotations セクション)
+ */
+export function findWorkflowAnnotationDefinition(
+    document: vscode.TextDocument,
+    annotationKey: string
+): WorkflowAnnotationDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    let inMetadata = false;
+    let inAnnotations = false;
+    let metadataIndent = 0;
+    let annotationsIndent = 0;
+
+    for (let lineNum = 0; lineNum < lines.length; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            inMetadata = false;
+            inAnnotations = false;
+            continue;
+        }
+
+        // metadata: セクションの検出
+        if (line.match(/^metadata:/)) {
+            inMetadata = true;
+            metadataIndent = 0;
+            inAnnotations = false;
+            continue;
+        }
+
+        // metadata セクション外に出た
+        if (inMetadata && line.trim() && currentIndent <= metadataIndent && !line.match(/^metadata:/)) {
+            inMetadata = false;
+            inAnnotations = false;
+        }
+
+        // annotations: セクションの検出
+        if (inMetadata && line.match(/^\s*annotations:/)) {
+            inAnnotations = true;
+            annotationsIndent = currentIndent;
+            continue;
+        }
+
+        // annotations セクション外に出た
+        if (inAnnotations && line.trim() && currentIndent <= annotationsIndent && !line.match(/^\s*annotations:/)) {
+            inAnnotations = false;
+        }
+
+        // アノテーション定義の検出
+        if (inAnnotations) {
+            const annotationMatch = line.match(/^\s*([\w.-]+):\s*(.+)?/);
+            if (annotationMatch && annotationMatch[1] === annotationKey) {
+                const keyStart = line.indexOf(annotationKey);
+                const valueStr = annotationMatch[2];
+
+                // 行末コメントを分離し、引用符を除去
+                let value: string | undefined;
+                let inlineComment: string | undefined;
+                if (valueStr) {
+                    const split = splitInlineComment(valueStr);
+                    value = unquoteValue(split.value);
+                    inlineComment = split.inlineComment;
+                }
+
+                // 上のコメントを抽出
+                let aboveComment: string | undefined;
+                for (let j = lineNum - 1; j >= 0; j--) {
+                    const prevLine = lines[j];
+                    if (!prevLine.trim()) continue;
+                    if (prevLine.trim().startsWith('#')) {
+                        const commentText = prevLine.trim().substring(1).trim();
+                        aboveComment = aboveComment ? `${commentText}\n${aboveComment}` : commentText;
+                    } else {
+                        break;
+                    }
+                }
+
+                return {
+                    key: annotationKey,
+                    value,
+                    aboveComment,
+                    inlineComment,
+                    range: new vscode.Range(
+                        lineNum, keyStart,
+                        lineNum, keyStart + annotationKey.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
     return undefined;
 }

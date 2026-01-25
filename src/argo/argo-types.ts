@@ -334,3 +334,39 @@ export interface WorkflowParameterDefinition {
     /** ファイルURI */
     uri: vscode.Uri;
 }
+
+/**
+ * Workflow ラベル定義の情報 (metadata.labels)
+ */
+export interface WorkflowLabelDefinition {
+    /** ラベルキー */
+    key: string;
+    /** ラベル値 */
+    value?: string;
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}
+
+/**
+ * Workflow アノテーション定義の情報 (metadata.annotations)
+ */
+export interface WorkflowAnnotationDefinition {
+    /** アノテーションキー */
+    key: string;
+    /** アノテーション値 */
+    value?: string;
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}

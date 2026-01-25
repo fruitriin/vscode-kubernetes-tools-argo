@@ -25,6 +25,8 @@ import {
     findScriptResultDefinition,
     findWorkflowVariableReferenceAtPosition,
     findWorkflowParameterDefinition,
+    findWorkflowLabelDefinition,
+    findWorkflowAnnotationDefinition,
     findOutputArtifactDefinitionInTemplate,
     findItemVariableReferenceAtPosition,
     findItemSourceDefinition,
@@ -80,7 +82,7 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
         // 0. Workflow 変数参照をチェック ({{workflow.*}})
         const workflowRef = findWorkflowVariableReferenceAtPosition(document, position);
         if (workflowRef) {
-            // workflow.parameters のみジャンプ対応
+            // workflow.parameters へのジャンプ
             if (workflowRef.type === 'workflow.parameters' && workflowRef.subKey) {
                 const definition = findWorkflowParameterDefinition(
                     document, workflowRef.subKey
@@ -89,6 +91,27 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
                     return new vscode.Location(definition.uri, definition.range);
                 }
             }
+
+            // workflow.labels へのジャンプ
+            if (workflowRef.type === 'workflow.labels' && workflowRef.subKey && workflowRef.subKey !== 'json') {
+                const definition = findWorkflowLabelDefinition(
+                    document, workflowRef.subKey
+                );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+            }
+
+            // workflow.annotations へのジャンプ
+            if (workflowRef.type === 'workflow.annotations' && workflowRef.subKey && workflowRef.subKey !== 'json') {
+                const definition = findWorkflowAnnotationDefinition(
+                    document, workflowRef.subKey
+                );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+            }
+
             // 他の workflow.* 変数はジャンプ非対応（undefined を返す）
             return undefined;
         }
