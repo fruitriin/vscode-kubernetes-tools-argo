@@ -437,3 +437,84 @@ spec:
         image: alpine:latest
         command: [echo]
         args: ["{{inputs.parameters.data}}"]
+
+---
+# workflow.* 変数テスト用ワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: workflow-variables-test-
+  namespace: argo
+  labels:
+    app: test-workflow
+  annotations:
+    description: "Test workflow for workflow variables"
+spec:
+  entrypoint: main
+  arguments:
+    parameters:
+      - name: message
+        value: "Hello from workflow parameters"
+      - name: count
+        value: "5"
+      - name: environment
+        value: "production"
+  templates:
+    - name: main
+      container:
+        image: alpine:latest
+        command: [sh, -c]
+        args:
+          - |
+            echo "=== Workflow Variables ==="
+            echo "Name: {{workflow.name}}"
+            echo "Namespace: {{workflow.namespace}}"
+            echo "UID: {{workflow.uid}}"
+            echo "Service Account: {{workflow.serviceAccountName}}"
+            echo "Duration: {{workflow.duration}}"
+            echo "Priority: {{workflow.priority}}"
+            echo "Main Entrypoint: {{workflow.mainEntrypoint}}"
+            echo ""
+            echo "=== Timestamp Formats ==="
+            echo "Default: {{workflow.creationTimestamp}}"
+            echo "RFC3339: {{workflow.creationTimestamp.RFC3339}}"
+            echo "Year: {{workflow.creationTimestamp.Y}}"
+            echo "Month: {{workflow.creationTimestamp.m}}"
+            echo "Day: {{workflow.creationTimestamp.d}}"
+            echo ""
+            echo "=== Parameters ==="
+            echo "Message: {{workflow.parameters.message}}"
+            echo "Count: {{workflow.parameters.count}}"
+            echo "Environment: {{workflow.parameters.environment}}"
+            echo ""
+            echo "=== Labels & Annotations ==="
+            echo "Team Label: {{workflow.labels.team}}"
+            echo "App Label: {{workflow.labels.app}}"
+            echo "Description: {{workflow.annotations.description}}"
+            echo "All Labels (JSON): {{workflow.labels.json}}"
+
+---
+# Exit handler での workflow.status テスト
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: workflow-exit-handler-test-
+  namespace: argo
+spec:
+  entrypoint: main
+  onExit: exit-handler
+  templates:
+    - name: main
+      container:
+        image: alpine:latest
+        command: [echo, "Main task completed"]
+
+    # Exit handler で workflow.status を参照
+    - name: exit-handler
+      container:
+        image: alpine:latest
+        command: [sh, -c]
+        args:
+          - |
+            echo "Workflow {{workflow.name}} finished"
+            echo "Final status: {{workflow.status}}"

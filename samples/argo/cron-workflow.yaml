@@ -23,3 +23,25 @@ spec:
           image: alpine:latest
           command: [sh, -c]
           args: ["echo 'Scheduled run at $(date)'"]
+
+---
+# CronWorkflow での workflow.scheduledTime テスト
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: scheduled-time-test
+  namespace: argo
+spec:
+  schedule: "0 * * * *"
+  timezone: "Asia/Tokyo"
+  workflowSpec:
+    entrypoint: main
+    templates:
+      - name: main
+        container:
+          image: alpine:latest
+          command: [sh, -c]
+          args:
+            - |
+              echo "Scheduled time: {{workflow.scheduledTime}}"
+              echo "Actual time: {{workflow.creationTimestamp}}"

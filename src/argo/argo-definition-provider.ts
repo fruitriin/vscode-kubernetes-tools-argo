@@ -13,7 +13,9 @@ import {
     findStepOutputArtifactDefinition,
     findScriptResultDefinition,
     findItemVariableReferenceAtPosition,
-    findItemSourceDefinition
+    findItemSourceDefinition,
+    findWorkflowVariableReferenceAtPosition,
+    findWorkflowParameterDefinition
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -60,6 +62,22 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             if (includeRef) {
                 return await this.findDefineDefinitionForReference(document, includeRef);
             }
+        }
+
+        // 0. Workflow 変数参照をチェック ({{workflow.*}})
+        const workflowRef = findWorkflowVariableReferenceAtPosition(document, position);
+        if (workflowRef) {
+            // workflow.parameters のみジャンプ対応
+            if (workflowRef.type === 'workflow.parameters' && workflowRef.subKey) {
+                const definition = findWorkflowParameterDefinition(
+                    document, workflowRef.subKey
+                );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.range);
+                }
+            }
+            // 他の workflow.* 変数はジャンプ非対応（undefined を返す）
+            return undefined;
         }
 
         // 1. item 変数参照をチェック ({{item}} または {{item.xxx}})

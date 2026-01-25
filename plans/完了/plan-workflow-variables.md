@@ -870,3 +870,56 @@ spec:
 - `workflow.outputs.*` は exit handler や template で動的に設定されるためジャンプ非対応
 - strftime フォーマットはホバーで一般的なコードを説明表示
 - 既存の `ParameterReference` 型とは別の `WorkflowVariableReference` 型を使用（構造が異なるため）
+
+---
+
+## 実装完了記録 (2026-01-25)
+
+### 実装内容
+
+✅ **型定義** ([argo-types.ts:225-274](../../src/argo/argo-types.ts))
+- `WorkflowVariableReference`: workflow変数参照の情報
+- `WorkflowParameterDefinition`: spec.arguments.parametersのパラメータ定義
+
+✅ **パーサー関数** ([argo-yaml-parser.ts:1850-2143](../../src/argo/argo-yaml-parser.ts))
+- `findWorkflowVariableReferenceAtPosition()`: カーソル位置のworkflow変数を検出（7パターン対応）
+- `findWorkflowParameterDefinition()`: spec.arguments.parametersからパラメータ定義を検索
+
+✅ **ホバー機能** ([argo-hover-provider.ts:631-808](../../src/argo/argo-hover-provider.ts))
+- `createWorkflowVariableHover()`: すべてのworkflow変数に対応
+- `workflow.parameters.*`の場合は定義情報をYAML形式で表示
+- その他の変数は説明文を表示
+
+✅ **ジャンプ機能** ([argo-definition-provider.ts:61-75](../../src/argo/argo-definition-provider.ts))
+- `workflow.parameters.*` のみF12で定義にジャンプ可能
+- ランタイム変数はジャンプ非対応
+
+✅ **サンプルファイル**
+- `samples/argo/workflow.yaml`: workflow変数のテストケース2つ追加（workflow-vars-test、workflow-exit-handler-test）
+- `samples/argo/cron-workflow.yaml`: workflow.scheduledTimeのテストケース追加
+
+### テスト結果
+
+```
+138 passing (10s)
+```
+
+すべてのテストが正常に完了。既存機能への影響なし。
+
+### 修正履歴
+
+- 正規表現の修正: `varName.replace('.', '\\.')` → `varName.replace(/\./g, '\\.')` で複数ドットの変数名に対応
+
+### 対応した変数一覧
+
+**ジャンプ＋ホバー:**
+- ✅ `{{workflow.parameters.xxx}}`
+
+**ホバーのみ:**
+- ✅ `{{workflow.name}}`、`{{workflow.namespace}}`、`{{workflow.uid}}`
+- ✅ `{{workflow.serviceAccountName}}`、`{{workflow.creationTimestamp}}`
+- ✅ `{{workflow.creationTimestamp.Y}}`（strftimeフォーマット対応）
+- ✅ `{{workflow.duration}}`、`{{workflow.priority}}`、`{{workflow.status}}`
+- ✅ `{{workflow.mainEntrypoint}}`、`{{workflow.scheduledTime}}`
+- ✅ `{{workflow.annotations.xxx}}`、`{{workflow.labels.xxx}}`
+- ✅ `{{workflow.outputs.parameters.xxx}}`、`{{workflow.outputs.artifacts.xxx}}`

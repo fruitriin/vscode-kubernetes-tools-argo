@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as yl from '../yaml-support/yaml-locator';
-import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ArtifactDefinition, ScriptResultDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue } from './argo-types';
+import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ArtifactDefinition, ScriptResultDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue, WorkflowVariableReference, WorkflowParameterDefinition } from './argo-types';
 
 /** デバッグログを有効にするフラグ（開発時のみ true に設定） */
 const DEBUG_ARGO_PARSER = false;
@@ -2122,6 +2122,7 @@ function extractLineComments(
 }
 
 /**
+<<<<<<< HEAD
  * カーソル位置を含むテンプレート内から、指定名の出力アーティファクト定義を検索
  */
 export function findOutputArtifactDefinitionInTemplate(
@@ -2267,6 +2268,167 @@ function findOutputArtifactInRange(
 }
 
 /**
+ * カーソル位置が workflow.* 変数参照内にあるか検出
+ */
+export function findWorkflowVariableReferenceAtPosition(
+    document: vscode.TextDocument,
+    position: vscode.Position
+): WorkflowVariableReference | undefined {
+    const line = document.lineAt(position.line).text;
+    const offset = position.character;
+
+    // パターン1: {{workflow.parameters.xxx}}
+    const paramsRegex = /\{\{workflow\.parameters\.([\w-]+)\}\}/g;
+    let match;
+    while ((match = paramsRegex.exec(line)) !== null) {
+        const paramName = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2; // }} を除く
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.parameters',
+                subKey: paramName,
+                range: new vscode.Range(
+                    position.line, start + 2,  // {{ を除く
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン2: {{workflow.outputs.parameters.xxx}}
+    const outputParamsRegex = /\{\{workflow\.outputs\.parameters\.([\w-]+)\}\}/g;
+    while ((match = outputParamsRegex.exec(line)) !== null) {
+        const paramName = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2;
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.outputs.parameters',
+                subKey: paramName,
+                range: new vscode.Range(
+                    position.line, start + 2,
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン3: {{workflow.outputs.artifacts.xxx}}
+    const outputArtifactsRegex = /\{\{workflow\.outputs\.artifacts\.([\w-]+)\}\}/g;
+    while ((match = outputArtifactsRegex.exec(line)) !== null) {
+        const artifactName = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2;
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.outputs.artifacts',
+                subKey: artifactName,
+                range: new vscode.Range(
+                    position.line, start + 2,
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン4: {{workflow.annotations.xxx}} / {{workflow.annotations.json}}
+    const annotationsRegex = /\{\{workflow\.annotations\.([\w.-]+)\}\}/g;
+    while ((match = annotationsRegex.exec(line)) !== null) {
+        const key = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2;
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.annotations',
+                subKey: key,
+                range: new vscode.Range(
+                    position.line, start + 2,
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン5: {{workflow.labels.xxx}} / {{workflow.labels.json}}
+    const labelsRegex = /\{\{workflow\.labels\.([\w.-]+)\}\}/g;
+    while ((match = labelsRegex.exec(line)) !== null) {
+        const key = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2;
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.labels',
+                subKey: key,
+                range: new vscode.Range(
+                    position.line, start + 2,
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン6: {{workflow.creationTimestamp.xxx}} (strftime format)
+    const timestampFormatRegex = /\{\{workflow\.creationTimestamp\.([A-Za-z0-9]+)\}\}/g;
+    while ((match = timestampFormatRegex.exec(line)) !== null) {
+        const format = match[1];
+        const start = match.index;
+        const end = start + match[0].length - 2;
+
+        if (offset >= start && offset <= end) {
+            return {
+                type: 'workflow.creationTimestamp',
+                format: format,
+                range: new vscode.Range(
+                    position.line, start + 2,
+                    position.line, end
+                )
+            };
+        }
+    }
+
+    // パターン7: 単純な workflow.* 変数
+    const simpleVars = [
+        'workflow.name',
+        'workflow.namespace',
+        'workflow.uid',
+        'workflow.serviceAccountName',
+        'workflow.creationTimestamp',
+        'workflow.duration',
+        'workflow.priority',
+        'workflow.status',
+        'workflow.mainEntrypoint',
+        'workflow.scheduledTime'
+    ] as const;
+
+    for (const varName of simpleVars) {
+        const regex = new RegExp(`\\{\\{${varName.replace(/\./g, '\\.')}\\}\\}`, 'g');
+        while ((match = regex.exec(line)) !== null) {
+            const start = match.index;
+            const end = start + match[0].length - 2;
+
+            if (offset >= start && offset <= end) {
+                return {
+                    type: varName as WorkflowVariableReference['type'],
+                    range: new vscode.Range(
+                        position.line, start + 2,
+                        position.line, end
+                    )
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+<<<<<<< HEAD
  * ステップ/タスク参照の出力アーティファクト定義を検索
  */
 export function findStepOutputArtifactDefinition(
@@ -2404,5 +2566,141 @@ function findScriptInRange(
     }
 
     debugLog('[findScriptInRange] script: not found');
+    return undefined;
+}
+
+/**
+ * ドキュメント内から workflow.parameters の定義を検索
+ * (spec.arguments.parameters セクション)
+ */
+export function findWorkflowParameterDefinition(
+    document: vscode.TextDocument,
+    parameterName: string
+): WorkflowParameterDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    let inSpec = false;
+    let inArguments = false;
+    let inParameters = false;
+    let specIndent = 0;
+    let argumentsIndent = 0;
+    let parametersIndent = 0;
+
+    for (let lineNum = 0; lineNum < lines.length; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            inSpec = false;
+            inArguments = false;
+            inParameters = false;
+            continue;
+        }
+
+        // spec: セクションの検出
+        if (line.match(/^spec:/)) {
+            inSpec = true;
+            specIndent = 0;
+            inArguments = false;
+            inParameters = false;
+            continue;
+        }
+
+        // spec セクション外に出た
+        if (inSpec && line.trim() && currentIndent <= specIndent && !line.match(/^spec:/)) {
+            inSpec = false;
+            inArguments = false;
+            inParameters = false;
+        }
+
+        // arguments: セクションの検出
+        if (inSpec && line.match(/^\s*arguments:/)) {
+            inArguments = true;
+            argumentsIndent = currentIndent;
+            inParameters = false;
+            continue;
+        }
+
+        // arguments セクション外に出た
+        if (inArguments && line.trim() && currentIndent <= argumentsIndent && !line.match(/^\s*arguments:/)) {
+            inArguments = false;
+            inParameters = false;
+        }
+
+        // parameters: セクションの検出
+        if (inArguments && line.match(/^\s*parameters:/)) {
+            inParameters = true;
+            parametersIndent = currentIndent;
+            continue;
+        }
+
+        // parameters セクション外に出た
+        if (inParameters && line.trim() && currentIndent <= parametersIndent && !line.match(/^\s*parameters:/)) {
+            inParameters = false;
+        }
+
+        // パラメータ定義の検出
+        if (inParameters) {
+            const paramMatch = line.match(/^\s*-\s*name:\s*([\w-]+)/);
+            if (paramMatch && paramMatch[1] === parameterName) {
+                const nameStart = line.indexOf(parameterName);
+
+                // コメントを抽出
+                const comments = extractParameterDescription(lines, lineNum, 0);
+
+                // value を探す
+                let value: string | undefined;
+                let valueAboveComment: string | undefined;
+                let valueInlineComment: string | undefined;
+                const paramIndent = getIndent(line);
+
+                for (let j = lineNum + 1; j < lines.length; j++) {
+                    const nextLine = lines[j];
+                    const nextIndent = getIndent(nextLine);
+
+                    if (!nextLine.trim()) continue;
+                    if (nextIndent <= paramIndent) break;
+
+                    const valueMatch = nextLine.match(/^\s*value:\s*(.+)/);
+                    if (valueMatch) {
+                        value = valueMatch[1].trim();
+                        // 行末コメントを分離
+                        const commentMatch = value.match(/^(.+?)\s*#\s*(.+)$/);
+                        if (commentMatch) {
+                            value = commentMatch[1].trim();
+                            valueInlineComment = commentMatch[2].trim();
+                        }
+                        // 引用符を除去
+                        if ((value.startsWith('"') && value.endsWith('"')) ||
+                            (value.startsWith("'") && value.endsWith("'"))) {
+                            value = value.slice(1, -1);
+                        }
+                        // value の上のコメント
+                        const valueComments = extractValueComments(lines, j, lineNum + 1, valueInlineComment);
+                        valueAboveComment = valueComments.aboveComment;
+                        valueInlineComment = valueComments.inlineComment;
+                        break;
+                    }
+                }
+
+                return {
+                    name: parameterName,
+                    value,
+                    aboveComment: comments.aboveComment,
+                    inlineComment: comments.inlineComment,
+                    valueAboveComment,
+                    valueInlineComment,
+                    range: new vscode.Range(
+                        lineNum, nameStart,
+                        lineNum, nameStart + parameterName.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
     return undefined;
 }

@@ -270,3 +270,54 @@ export interface ItemValue {
     /** オブジェクトの場合のプロパティ名リスト */
     properties?: string[];
 }
+
+/**
+ * Workflow 変数参照の情報
+ */
+export interface WorkflowVariableReference {
+    /** 参照タイプ */
+    type:
+        | 'workflow.name'
+        | 'workflow.namespace'
+        | 'workflow.uid'
+        | 'workflow.serviceAccountName'
+        | 'workflow.creationTimestamp'
+        | 'workflow.duration'
+        | 'workflow.priority'
+        | 'workflow.status'
+        | 'workflow.mainEntrypoint'
+        | 'workflow.scheduledTime'
+        | 'workflow.parameters'          // サブキーあり
+        | 'workflow.outputs.parameters'   // サブキーあり
+        | 'workflow.outputs.artifacts'    // サブキーあり
+        | 'workflow.annotations'          // サブキーあり
+        | 'workflow.labels';              // サブキーあり
+    /** サブキー名 (parameters, annotations, labels の場合) */
+    subKey?: string;
+    /** strftime フォーマット (creationTimestamp の場合) */
+    format?: string;
+    /** 参照の位置 */
+    range: vscode.Range;
+}
+
+/**
+ * Workflow パラメータ定義の情報 (spec.arguments.parameters)
+ */
+export interface WorkflowParameterDefinition {
+    /** パラメータ名 */
+    name: string;
+    /** デフォルト値 */
+    value?: string;
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+    /** value の上のコメント */
+    valueAboveComment?: string;
+    /** value の行末コメント */
+    valueInlineComment?: string;
+    /** 定義の位置 */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}
