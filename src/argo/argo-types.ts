@@ -177,3 +177,47 @@ export type HelmReleaseProperty =
     | 'IsUpgrade'
     | 'IsInstall'
     | 'Revision';
+
+/**
+ * item 変数参照の情報
+ */
+export interface ItemVariableReference {
+    /** 参照タイプ */
+    type: 'item' | 'item.property';
+    /** プロパティ名 (item.xxx の場合) */
+    propertyName?: string;
+    /** 参照の位置 (item または item.xxx 部分) */
+    range: vscode.Range;
+}
+
+/**
+ * item のソース定義の情報 (withItems または withParam)
+ */
+export interface ItemSourceDefinition {
+    /** ソースタイプ */
+    type: 'withItems' | 'withParam';
+    /** 値の配列 (withItems の場合) */
+    items?: ItemValue[];
+    /** パラメータ参照式 (withParam の場合) */
+    paramExpression?: string;
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+    /** 定義の位置 (withItems: または withParam: の行) */
+    range: vscode.Range;
+    /** ファイルURI */
+    uri: vscode.Uri;
+}
+
+/**
+ * withItems の要素の値
+ */
+export interface ItemValue {
+    /** 値の文字列表現 */
+    value: string;
+    /** 値の型 */
+    valueType: 'string' | 'number' | 'boolean' | 'object';
+    /** オブジェクトの場合のプロパティ名リスト */
+    properties?: string[];
+}

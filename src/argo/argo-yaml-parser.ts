@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as yl from '../yaml-support/yaml-locator';
-import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition } from './argo-types';
+import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue } from './argo-types';
 
 /** デバッグログを有効にするフラグ（開発時のみ true に設定） */
 const DEBUG_ARGO_PARSER = false;
@@ -1464,6 +1464,380 @@ export function extractTemplateComments(
         if (comment) {
             inlineComment = comment;
         }
+    }
+
+    return {
+        aboveComment: aboveComments.length > 0 ? aboveComments.join('\n') : undefined,
+        inlineComment
+    };
+}
+
+/**
+ * カーソル位置が item 変数参照内にあるか検出
+ */
+export function findItemVariableReferenceAtPosition(
+    document: vscode.TextDocument,
+    position: vscode.Position
+): ItemVariableReference | undefined {
+    const line = document.lineAt(position.line).text;
+    const offset = position.character;
+
+    debugLog('[findItemVariableReferenceAtPosition] line:', position.line, 'char:', offset);
+    debugLog('[findItemVariableReferenceAtPosition] text:', line);
+
+    // パターン1: {{item.xxx}} (プロパティアクセス)
+    // item.xxx の部分全体を range とする
+    const itemPropertyRegex = /\{\{item\.([\w-]+)\}\}/g;
+    let match;
+    while ((match = itemPropertyRegex.exec(line)) !== null) {
+        const propertyName = match[1];
+        const itemStart = match.index + 2;  // '{{' の後
+        const itemEnd = match.index + match[0].length - 2;  // '}}' の前
+
+        debugLog('[findItemVariableReferenceAtPosition] item.property match:', propertyName, 'range:', itemStart, '-', itemEnd);
+
+        if (offset >= itemStart && offset <= itemEnd) {
+            return {
+                type: 'item.property',
+                propertyName,
+                range: new vscode.Range(
+                    position.line, itemStart,
+                    position.line, itemEnd
+                )
+            };
+        }
+    }
+
+    // パターン2: {{item}} (スカラー値)
+    // ただし {{item.xxx}} にマッチしないようにする
+    const itemRegex = /\{\{item\}\}/g;
+    while ((match = itemRegex.exec(line)) !== null) {
+        const itemStart = match.index + 2;  // '{{' の後
+        const itemEnd = match.index + match[0].length - 2;  // '}}' の前
+
+        debugLog('[findItemVariableReferenceAtPosition] item match, range:', itemStart, '-', itemEnd);
+
+        if (offset >= itemStart && offset <= itemEnd) {
+            return {
+                type: 'item',
+                range: new vscode.Range(
+                    position.line, itemStart,
+                    position.line, itemEnd
+                )
+            };
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * カーソル位置を含むステップ/タスクの withItems または withParam を検索
+ */
+export function findItemSourceDefinition(
+    document: vscode.TextDocument,
+    position: vscode.Position
+): ItemSourceDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[findItemSourceDefinition] cursorLine:', position.line);
+
+    // 1. カーソル位置を含むステップ/タスクの範囲を特定
+    const stepRange = findContainingStepOrTaskRange(lines, position.line);
+    if (!stepRange) {
+        debugLog('[findItemSourceDefinition] step/task range not found');
+        return undefined;
+    }
+
+    debugLog('[findItemSourceDefinition] stepRange:', stepRange);
+
+    // 2. そのステップ/タスク内で withItems または withParam を検索
+    return findWithItemsOrParamInRange(document, lines, stepRange);
+}
+
+/**
+ * 指定行を含むステップ/タスクの範囲を返す
+ */
+function findContainingStepOrTaskRange(
+    lines: string[],
+    cursorLine: number
+): { start: number; end: number } | undefined {
+    // steps/dag の中のステップ/タスクを探す
+    // ステップは "- - name:" または "- name:" パターン
+    // タスクは dag.tasks 内の "- name:" パターン
+
+    let stepStartLine = -1;
+    let stepIndent = 0;
+    let stepsOrTasksIndent = -1;
+    let stepCandidateLine = -1;
+    let stepCandidateIndent = 0;
+
+    debugLog('[findContainingStepOrTaskRange] cursorLine:', cursorLine);
+
+    // カーソル位置から上方向に検索して、steps/tasksセクションとステップ/タスク定義を探す
+    for (let i = cursorLine; i >= 0; i--) {
+        const line = lines[i];
+
+        // ドキュメント区切り
+        if (line.trim() === '---') {
+            break;
+        }
+
+        // steps: または tasks: セクションの検出
+        const stepsMatch = line.match(/^(\s*)(steps|tasks):/);
+        if (stepsMatch) {
+            stepsOrTasksIndent = stepsMatch[1].length;
+            debugLog('[findContainingStepOrTaskRange] found steps/tasks at line:', i, 'indent:', stepsOrTasksIndent);
+
+            // 候補ステップが有効かチェック
+            if (stepCandidateLine !== -1 && stepCandidateIndent > stepsOrTasksIndent) {
+                stepStartLine = stepCandidateLine;
+                stepIndent = stepCandidateIndent;
+                debugLog('[findContainingStepOrTaskRange] validated candidate step at line:', stepStartLine, 'indent:', stepIndent);
+                break;
+            }
+            // 候補が無効だった場合は検索続行
+            continue;
+        }
+
+        // ステップ/タスク名の検出
+        // steps の場合: "- - name:" または "- name:"
+        // tasks の場合: "- name:"
+        const stepMatch = line.match(/^(\s*)-\s*(?:-\s*)?name:\s*([\w-]+)/);
+        if (stepMatch) {
+            const indent = stepMatch[1].length;
+            debugLog('[findContainingStepOrTaskRange] line', i, 'matched step pattern, indent:', indent, 'line:', line.trim());
+
+            // まだ候補を見つけていない場合、または今見つけたものがより浅いインデントの場合、候補として保持
+            // （ステップはparametersなどの内部要素より浅いインデントのはず）
+            if (stepCandidateLine === -1 || indent < stepCandidateIndent) {
+                stepCandidateLine = i;
+                stepCandidateIndent = indent;
+                debugLog('[findContainingStepOrTaskRange] set as candidate, indent:', indent);
+            }
+        }
+    }
+
+    if (stepStartLine === -1) {
+        debugLog('[findContainingStepOrTaskRange] step/task not found');
+        return undefined;
+    }
+
+    // ステップ終了行を探す（下方向に検索）
+    let stepEndLine = lines.length - 1;
+    for (let i = stepStartLine + 1; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (!line.trim()) continue;
+
+        if (line.trim() === '---') {
+            stepEndLine = i - 1;
+            break;
+        }
+
+        const currentIndent = getIndent(line);
+        // 同じまたは浅いインデントで新しいステップが始まったら終了
+        if (currentIndent <= stepIndent && line.match(/^\s*-/)) {
+            stepEndLine = i - 1;
+            break;
+        }
+    }
+
+    debugLog('[findContainingStepOrTaskRange] result:', { start: stepStartLine, end: stepEndLine });
+    return { start: stepStartLine, end: stepEndLine };
+}
+
+/**
+ * 指定範囲内から withItems または withParam を検索
+ */
+function findWithItemsOrParamInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number }
+): ItemSourceDefinition | undefined {
+    debugLog('[findWithItemsOrParamInRange] range:', range);
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+
+        // withItems: の検出
+        const withItemsMatch = line.match(/^(\s*)withItems:/);
+        if (withItemsMatch) {
+            debugLog('[findWithItemsOrParamInRange] found withItems at line:', lineNum);
+            const items = parseWithItemsValues(lines, lineNum);
+            const comments = extractLineComments(lines, lineNum);
+
+            return {
+                type: 'withItems',
+                items,
+                aboveComment: comments.aboveComment,
+                inlineComment: comments.inlineComment,
+                range: new vscode.Range(
+                    lineNum, withItemsMatch[1].length,
+                    lineNum, line.length
+                ),
+                uri: document.uri
+            };
+        }
+
+        // withParam: の検出
+        const withParamMatch = line.match(/^(\s*)withParam:\s*(.+)/);
+        if (withParamMatch) {
+            debugLog('[findWithItemsOrParamInRange] found withParam at line:', lineNum);
+            let paramExpression = withParamMatch[2].trim();
+            // クオートを除去
+            if ((paramExpression.startsWith('"') && paramExpression.endsWith('"')) ||
+                (paramExpression.startsWith("'") && paramExpression.endsWith("'"))) {
+                paramExpression = paramExpression.slice(1, -1);
+            }
+            const comments = extractLineComments(lines, lineNum);
+
+            return {
+                type: 'withParam',
+                paramExpression,
+                aboveComment: comments.aboveComment,
+                inlineComment: comments.inlineComment,
+                range: new vscode.Range(
+                    lineNum, withParamMatch[1].length,
+                    lineNum, line.length
+                ),
+                uri: document.uri
+            };
+        }
+    }
+
+    debugLog('[findWithItemsOrParamInRange] withItems/withParam not found');
+    return undefined;
+}
+
+/**
+ * withItems の値配列を解析
+ */
+function parseWithItemsValues(
+    lines: string[],
+    withItemsLine: number
+): ItemValue[] {
+    const items: ItemValue[] = [];
+    const withItemsIndent = getIndent(lines[withItemsLine]);
+    const line = lines[withItemsLine];
+
+    debugLog('[parseWithItemsValues] withItemsLine:', withItemsLine, 'indent:', withItemsIndent);
+
+    // インライン配列の検出: withItems: [a, b, c]
+    const inlineMatch = line.match(/withItems:\s*\[(.+)\]/);
+    if (inlineMatch) {
+        debugLog('[parseWithItemsValues] inline array detected');
+        const inlineItems = inlineMatch[1].split(',').map(s => s.trim());
+        for (const item of inlineItems) {
+            items.push(parseItemValue(item));
+        }
+        return items;
+    }
+
+    // 複数行配列の解析
+    for (let i = withItemsLine + 1; i < lines.length; i++) {
+        const currentLine = lines[i];
+
+        if (!currentLine.trim()) continue;
+
+        const currentIndent = getIndent(currentLine);
+        // インデントが浅くなったら終了
+        if (currentIndent <= withItemsIndent) {
+            break;
+        }
+
+        // 配列要素の検出: "- xxx" または "- { key: value }"
+        const itemMatch = currentLine.match(/^\s*-\s*(.+)/);
+        if (itemMatch) {
+            const value = itemMatch[1].trim();
+            items.push(parseItemValue(value));
+        }
+    }
+
+    debugLog('[parseWithItemsValues] parsed items:', items.length);
+    return items;
+}
+
+/**
+ * 個別のアイテム値を解析
+ */
+function parseItemValue(value: string): ItemValue {
+    // オブジェクト形式: { key: value, ... }
+    if (value.startsWith('{') && value.endsWith('}')) {
+        const properties = extractObjectProperties(value);
+        return {
+            value,
+            valueType: 'object',
+            properties
+        };
+    }
+
+    // 数値
+    if (/^-?\d+(\.\d+)?$/.test(value)) {
+        return { value, valueType: 'number' };
+    }
+
+    // 真偽値
+    if (value === 'true' || value === 'false') {
+        return { value, valueType: 'boolean' };
+    }
+
+    // 文字列（クオート除去）
+    let strValue = value;
+    if ((strValue.startsWith('"') && strValue.endsWith('"')) ||
+        (strValue.startsWith("'") && strValue.endsWith("'"))) {
+        strValue = strValue.slice(1, -1);
+    }
+
+    return { value: strValue, valueType: 'string' };
+}
+
+/**
+ * オブジェクト形式からプロパティ名を抽出
+ */
+function extractObjectProperties(objStr: string): string[] {
+    const properties: string[] = [];
+    // { key1: value1, key2: value2 } から key1, key2 を抽出
+    const propRegex = /(\w+)\s*:/g;
+    let match;
+    while ((match = propRegex.exec(objStr)) !== null) {
+        properties.push(match[1]);
+    }
+    return properties;
+}
+
+/**
+ * 行のコメントを抽出（上のコメントと行末コメント）
+ */
+function extractLineComments(
+    lines: string[],
+    lineNum: number
+): { aboveComment?: string; inlineComment?: string } {
+    const aboveComments: string[] = [];
+
+    // 上の行のコメントを収集
+    for (let i = lineNum - 1; i >= 0; i--) {
+        const line = lines[i].trim();
+
+        if (!line) continue;
+
+        if (line.startsWith('#')) {
+            const commentText = line.substring(1).trim();
+            if (commentText) {
+                aboveComments.unshift(commentText);
+            }
+        } else {
+            break;
+        }
+    }
+
+    // 行末コメントを取得
+    const currentLine = lines[lineNum];
+    const inlineCommentMatch = currentLine.match(/#\s*(.+)$/);
+    let inlineComment: string | undefined;
+    if (inlineCommentMatch) {
+        inlineComment = inlineCommentMatch[1].trim();
     }
 
     return {

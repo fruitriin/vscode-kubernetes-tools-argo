@@ -1,0 +1,190 @@
+# item 変数のテスト用ワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: item-test-
+  namespace: argo
+spec:
+  entrypoint: main
+  templates:
+    - name: main
+      steps:
+        # withItems - スカラー値
+        - - name: process-strings
+            template: echo-item
+            arguments:
+              parameters:
+                - name: message
+                  value: "{{item}}"
+            # 処理対象の文字列リスト
+            withItems:
+              - "apple"
+              - "banana"
+              - "cherry"
+
+        # withItems - オブジェクト値
+        - - name: process-objects
+            template: echo-props
+            arguments:
+              parameters:
+                - name: name
+                  value: "{{item.name}}"
+                - name: count
+                  value: "{{item.count}}"
+            withItems:
+              - { name: "item-a", count: 1 }
+              - { name: "item-b", count: 2 }
+              - { name: "item-c", count: 3 }
+
+        # withItems - 数値
+        - - name: process-numbers
+            template: echo-item
+            arguments:
+              parameters:
+                - name: message
+                  value: "Number: {{item}}"
+            withItems:
+              - 10
+              - 20
+              - 30
+
+    # シンプルな echo テンプレート
+    - name: echo-item
+      inputs:
+        parameters:
+          - name: message
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{inputs.parameters.message}}"]
+
+    # プロパティを表示するテンプレート
+    - name: echo-props
+      inputs:
+        parameters:
+          - name: name
+          - name: count
+      container:
+        image: alpine:latest
+        command: [sh, -c]
+        args:
+          - |
+            echo "Name: {{inputs.parameters.name}}"
+            echo "Count: {{inputs.parameters.count}}"
+
+---
+# withParam のテスト用ワークフロー
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: withparam-test-
+  namespace: argo
+spec:
+  entrypoint: main
+  arguments:
+    parameters:
+      - name: items-json
+        value: '["red", "green", "blue"]'
+  templates:
+    - name: main
+      steps:
+        # withParam - パラメータから配列を取得
+        - - name: process-from-param
+            template: echo-item
+            arguments:
+              parameters:
+                - name: message
+                  value: "Color: {{item}}"
+            # ワークフローパラメータから取得
+            withParam: "{{workflow.parameters.items-json}}"
+
+        # withParam - ステップ出力から配列を取得
+        - - name: generate-list
+            template: generate-items
+
+        - - name: process-generated
+            template: echo-item
+            arguments:
+              parameters:
+                - name: message
+                  value: "Generated: {{item}}"
+            withParam: "{{steps.generate-list.outputs.parameters.items}}"
+
+    - name: echo-item
+      inputs:
+        parameters:
+          - name: message
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{inputs.parameters.message}}"]
+
+    - name: generate-items
+      outputs:
+        parameters:
+          - name: items
+            valueFrom:
+              path: /tmp/items.json
+      script:
+        image: alpine:latest
+        command: [sh]
+        source: |
+          echo '["one", "two", "three"]' > /tmp/items.json
+
+---
+# DAG での item 変数テスト
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: dag-item-test-
+  namespace: argo
+spec:
+  entrypoint: dag-main
+  templates:
+    - name: dag-main
+      dag:
+        tasks:
+          # DAG task での withItems
+          - name: parallel-process
+            template: echo-item
+            arguments:
+              parameters:
+                - name: message
+                  value: "DAG item: {{item}}"
+            withItems:
+              - "task-a"
+              - "task-b"
+              - "task-c"
+
+          # オブジェクト形式の withItems
+          - name: parallel-objects
+            template: echo-props
+            dependencies: [parallel-process]
+            arguments:
+              parameters:
+                - name: name
+                  value: "{{item.name}}"
+                - name: count
+                  value: "{{item.count}}"
+            withItems:
+              - { name: "obj-1", count: 100 }
+              - { name: "obj-2", count: 200 }
+
+    - name: echo-item
+      inputs:
+        parameters:
+          - name: message
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["{{inputs.parameters.message}}"]
+
+    - name: echo-props
+      inputs:
+        parameters:
+          - name: name
+          - name: count
+      container:
+        image: alpine:latest
+        command: [echo]
+        args: ["Name={{inputs.parameters.name}}, Count={{inputs.parameters.count}}"]

@@ -7,7 +7,9 @@ import {
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
-    findStepOutputParameterDefinition
+    findStepOutputParameterDefinition,
+    findItemVariableReferenceAtPosition,
+    findItemSourceDefinition
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -56,7 +58,17 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             }
         }
 
-        // 1. パラメータ参照をチェック
+        // 1. item 変数参照をチェック ({{item}} または {{item.xxx}})
+        const itemRef = findItemVariableReferenceAtPosition(document, position);
+        if (itemRef) {
+            const definition = findItemSourceDefinition(document, position);
+            if (definition) {
+                return new vscode.Location(definition.uri, definition.range);
+            }
+            return undefined;
+        }
+
+        // 2. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
             let definition;
@@ -87,7 +99,7 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             return undefined;
         }
 
-        // 2. テンプレート参照をチェック
+        // 3. テンプレート参照をチェック
         const reference = findTemplateReferenceAtPosition(document, position);
         if (!reference) {
             return undefined;

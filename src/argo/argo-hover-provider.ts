@@ -8,7 +8,9 @@ import {
     findParameterDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
-    resolveStepOrTaskTemplate
+    resolveStepOrTaskTemplate,
+    findItemVariableReferenceAtPosition,
+    findItemSourceDefinition
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -25,7 +27,7 @@ import {
     getReleasePropertyDescription
 } from './helm-release-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
-import { TemplateReference, ParameterReference, HelmValuesReference, HelmIncludeReference, HelmReleaseReference } from './argo-types';
+import { TemplateReference, ParameterReference, HelmValuesReference, HelmIncludeReference, HelmReleaseReference, ItemVariableReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対するホバー情報を提供
@@ -67,7 +69,13 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
             return undefined;
         }
 
-        // 1. パラメータ参照をチェック
+        // 1. item 変数参照をチェック ({{item}} または {{item.xxx}})
+        const itemRef = findItemVariableReferenceAtPosition(document, position);
+        if (itemRef) {
+            return this.createItemVariableHover(document, position, itemRef);
+        }
+
+        // 2. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
             if (paramRef.type === 'inputs.parameters') {
@@ -81,7 +89,7 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
             }
         }
 
-        // 2. テンプレート参照をチェック
+        // 3. テンプレート参照をチェック
         const reference = findTemplateReferenceAtPosition(document, position);
         if (!reference) {
             return undefined;
@@ -540,5 +548,83 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         }
 
         return new vscode.Hover(md, releaseRef.range);
+    }
+
+    /**
+     * item 変数参照のホバー内容を生成
+     */
+    private createItemVariableHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        itemRef: ItemVariableReference
+    ): vscode.Hover {
+        const definition = findItemSourceDefinition(document, position);
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo Loop Variable**\n\n`);
+
+        if (itemRef.type === 'item') {
+            md.appendMarkdown(`\`{{item}}\` - Current iteration value\n\n`);
+        } else {
+            md.appendMarkdown(`\`{{item.${itemRef.propertyName}}}\` - Property of current iteration value\n\n`);
+        }
+
+        if (definition) {
+            if (definition.type === 'withItems') {
+                md.appendMarkdown(`**Source**: \`withItems\`\n\n`);
+
+                // 上コメント
+                if (definition.aboveComment) {
+                    md.appendMarkdown(`${definition.aboveComment}\n\n`);
+                }
+
+                // アイテム一覧
+                if (definition.items && definition.items.length > 0) {
+                    const yamlLines: string[] = ['withItems:'];
+                    for (const item of definition.items.slice(0, 5)) {  // 最大5件
+                        yamlLines.push(`  - ${item.value}`);
+                    }
+                    if (definition.items.length > 5) {
+                        yamlLines.push(`  # ... and ${definition.items.length - 5} more`);
+                    }
+                    md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+                    // オブジェクト型の場合、利用可能なプロパティを表示
+                    const firstObjectItem = definition.items.find(i => i.valueType === 'object');
+                    if (firstObjectItem?.properties && firstObjectItem.properties.length > 0) {
+                        md.appendMarkdown(`\n**Available properties**: `);
+                        md.appendMarkdown(firstObjectItem.properties.map(p => `\`${p}\``).join(', '));
+                        md.appendMarkdown(`\n`);
+                    }
+                }
+
+                // 行末コメント
+                if (definition.inlineComment) {
+                    md.appendMarkdown(`\n*${definition.inlineComment}*\n`);
+                }
+
+            } else if (definition.type === 'withParam') {
+                md.appendMarkdown(`**Source**: \`withParam\`\n\n`);
+
+                // 上コメント
+                if (definition.aboveComment) {
+                    md.appendMarkdown(`${definition.aboveComment}\n\n`);
+                }
+
+                md.appendCodeblock(`withParam: "${definition.paramExpression}"`, 'yaml');
+
+                // 行末コメント
+                if (definition.inlineComment) {
+                    md.appendMarkdown(`\n*${definition.inlineComment}*\n`);
+                }
+            }
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber}`);
+        } else {
+            md.appendMarkdown(`*Source not found in this step/task*`);
+        }
+
+        return new vscode.Hover(md, itemRef.range);
     }
 }
