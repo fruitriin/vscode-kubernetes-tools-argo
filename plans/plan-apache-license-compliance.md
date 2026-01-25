@@ -420,38 +420,38 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 ## チェックリスト
 
 ### ライセンス遵守
-- [ ] `NOTICE` ファイル作成
-- [ ] Argo関連ファイルに著作権ヘッダー追加
-- [ ] 既存ファイルの変更箇所にコメント追加
-- [ ] `LICENSE` ファイル保持（変更不要）
+- [x] `NOTICE` ファイル作成 ✅ Phase 1完了
+- [x] Argo関連ファイルに著作権ヘッダー追加 ✅ Phase 2完了
+- [x] 既存ファイルの変更箇所にコメント追加 ✅ Phase 2完了
+- [x] `LICENSE` ファイル保持（変更不要） ✅ 既存のまま
 
 ### ドキュメント
-- [ ] `README.md` にフォーク情報追加
+- [x] `README.md` にフォーク情報追加 ✅ Phase 3完了
 - [ ] `README.argo.md` の内容確認・更新
-- [ ] `CHANGELOG.md` または `CHANGELOG.argo.md` 作成
-- [ ] `CONTRIBUTING.md` 更新
+- [x] `CHANGELOG.md` または `CHANGELOG.argo.md` 作成 ✅ Phase 5完了
+- [x] `CONTRIBUTING.md` 更新 ✅ Phase 6完了
 
 ### ブランディング・差別化
-- [ ] 言語モード aliases を "Helm (Argo)" に変更
-- [ ] 拡張機能アイコンをカスタマイズ
-- [ ] `displayName` に "Fork" 明記確認
-- [ ] ステータスバー表示のテスト確認
+- [x] 言語モード aliases を "Helm (Argo)" に変更 ✅ Phase 7完了
+- [ ] 拡張機能アイコンをカスタマイズ ⏭️ plan-publish-last-onemile.md へ移動
+- [x] `displayName` に "Fork" 明記確認 ✅ Phase 4完了
+- [ ] ステータスバー表示のテスト確認 ⏭️ plan-publish-last-onemile.md へ移動
 
 ### package.json
-- [ ] `name`, `displayName` 更新
-- [ ] `version` にフォーク識別子追加
-- [ ] `publisher` 設定
-- [ ] `repository`, `bugs`, `homepage` URL更新
-- [ ] `license` フィールド確認 ("Apache-2.0")
-- [ ] `keywords` 追加
+- [x] `name`, `displayName` 更新 ✅ Phase 4完了
+- [x] `version` にフォーク識別子追加 ✅ 既存で設定済み
+- [x] `publisher` 設定 ✅ Phase 4完了
+- [x] `repository`, `bugs`, `homepage` URL更新 ✅ Phase 4完了
+- [x] `license` フィールド確認 ("Apache-2.0") ✅ 既存で設定済み
+- [x] `keywords` 追加 ✅ 既存で設定済み
 
-### Marketplace準備
+### Marketplace準備 ⏭️ plan-publish-last-onemile.md へ移動
 - [ ] Publisher アカウント作成
 - [ ] アイコン作成・設定
 - [ ] スクリーンショット準備
 - [ ] README のマーケットプレース対応
 
-### 最終確認
+### 最終確認 ⏭️ plan-publish-last-onemile.md へ移動
 - [ ] `npm install` が正常に動作
 - [ ] `npm run compile` が正常に動作
 - [ ] `npm run test` が成功
