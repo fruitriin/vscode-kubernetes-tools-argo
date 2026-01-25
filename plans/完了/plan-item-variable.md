@@ -1088,3 +1088,125 @@ spec:
 
 - ステップ/タスクの範囲検索はカーソル位置から上下に走査
 - 大きなファイルでも局所的な検索なので影響は軽微
+
+---
+
+## 実装結果 (2026-01-25)
+
+### ステータス: ✅ 完了
+
+### 実装したファイル
+
+| ファイル | 変更内容 | 行数 |
+|----------|----------|------|
+| `src/argo/argo-types.ts` | 3つの新しい型を追加 | +44 |
+| `src/argo/argo-yaml-parser.ts` | 7つの新しい関数を追加 | +377 |
+| `src/argo/argo-definition-provider.ts` | item変数参照のジャンプ機能を追加 | +12 |
+| `src/argo/argo-hover-provider.ts` | item変数参照のホバー機能を追加 | +84 |
+| `test/suite/argo/argo-item-variable.test.ts` | ユニットテスト（新規） | +340 |
+| `samples/argo/item-variables.yaml` | 動作確認用サンプル（新規） | +208 |
+
+### 追加した型定義
+
+```typescript
+// ItemVariableReference - item変数参照の情報
+export interface ItemVariableReference {
+    type: 'item' | 'item.property';
+    propertyName?: string;
+    range: vscode.Range;
+}
+
+// ItemSourceDefinition - withItems/withParamの定義情報
+export interface ItemSourceDefinition {
+    type: 'withItems' | 'withParam';
+    items?: ItemValue[];
+    paramExpression?: string;
+    aboveComment?: string;
+    inlineComment?: string;
+    range: vscode.Range;
+    uri: vscode.Uri;
+}
+
+// ItemValue - withItemsの要素値
+export interface ItemValue {
+    value: string;
+    valueType: 'string' | 'number' | 'boolean' | 'object';
+    properties?: string[];
+}
+```
+
+### 実装した主要関数
+
+1. **findItemVariableReferenceAtPosition()** - カーソル位置の`{{item}}`/`{{item.xxx}}`を検出
+2. **findItemSourceDefinition()** - 対応する`withItems`/`withParam`を検索
+3. **findContainingStepOrTaskRange()** - カーソル位置を含むステップ/タスクの範囲を特定
+4. **findWithItemsOrParamInRange()** - 指定範囲内から`withItems`/`withParam`を検索
+5. **parseWithItemsValues()** - `withItems`の値を解析（インライン配列にも対応）
+6. **parseItemValue()** - 個別のアイテム値を解析（型判定付き）
+7. **extractObjectProperties()** - オブジェクト形式からプロパティ名を抽出
+8. **createItemVariableHover()** - ホバー情報のMarkdownを生成
+
+### 動作確認結果
+
+| テストケース | 結果 |
+|-------------|------|
+| スカラー値 `{{item}}` | ✅ OK |
+| オブジェクト `{{item.name}}` | ✅ OK |
+| オブジェクト `{{item.count}}` | ✅ OK |
+| 数値配列 `{{item}}` | ✅ OK |
+| `withParam` パターン | ✅ OK |
+| DAG tasks での `{{item.name}}` | ✅ OK |
+| DAG tasks での `{{item.count}}` | ✅ OK |
+| インライン配列 `[a, b, c]` | ✅ OK |
+
+### 技術的課題と解決策
+
+**課題1**: parameters内の`- name:`がステップとして誤認識される
+
+**解決策**:
+- ステップ候補を一時保存する方式に変更
+- より浅いインデントの候補が見つかったら更新
+- `steps:`セクション検出時に候補を検証
+- ステップ（浅いindent）とparameters（深いindent）を正しく区別
+
+**課題2**: 上方向検索でステップより先に`steps:`を見つけてしまう
+
+**解決策**:
+- 候補保持方式により、`steps:`検出後に候補のインデントを検証
+- `stepCandidateIndent > stepsOrTasksIndent` の条件で正しいステップを判定
+
+### テストカバレッジ
+
+- ✅ `{{item}}` スカラー値の検出
+- ✅ `{{item.property}}` プロパティアクセスの検出
+- ✅ `withItems` スカラー値配列の解析
+- ✅ `withItems` オブジェクト配列の解析
+- ✅ `withParam` パラメータ式の解析
+- ✅ DAG tasks での動作
+- ✅ インライン配列 `[a, b, c]` の解析
+- ✅ カーソル位置が範囲外の場合の処理
+
+### ホバー表示内容
+
+- **タイトル**: "Argo Loop Variable"
+- **変数説明**: `{{item}}` または `{{item.xxx}}`
+- **ソース情報**: `withItems` または `withParam`
+- **上コメント**: 定義の上のコメント行
+- **値一覧**: withItemsの場合、最大5件の値を表示
+- **利用可能プロパティ**: オブジェクト型の場合、プロパティ名のリスト
+- **行末コメント**: 定義行の行末コメント
+- **定義位置**: 行番号の表示
+
+### サンプルファイル構成
+
+`samples/argo/item-variables.yaml` に3つのワークフロー例を追加:
+
+1. **withItems テスト** - スカラー値、オブジェクト、数値配列
+2. **withParam テスト** - ワークフローパラメータ、ステップ出力からの取得
+3. **DAG テスト** - DAG tasks での withItems 使用例
+
+### 備考
+
+- デバッグログは本番環境では無効化済み（`DEBUG_ARGO_PARSER = false`）
+- すべてのテストケースが正常に動作することを確認
+- コンパイルエラーなし、ESLintは競合のためスキップ（worktree特有の問題）
