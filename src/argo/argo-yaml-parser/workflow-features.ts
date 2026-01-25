@@ -24,7 +24,9 @@ import {
     getIndent,
     extractParameterDescription,
     extractValueComments,
-    extractTemplateComments
+    extractTemplateComments,
+    unquoteValue,
+    splitInlineComment
 } from './utils';
 import { findTemplateRangeByName } from './template-features';
 import { findOutputParameterInRange, findOutputArtifactInRange } from './parameter-features';
@@ -293,18 +295,10 @@ export function findWorkflowParameterDefinition(
 
                     const valueMatch = nextLine.match(/^\s*value:\s*(.+)/);
                     if (valueMatch) {
-                        value = valueMatch[1].trim();
-                        // 行末コメントを分離
-                        const commentMatch = value.match(/^(.+?)\s*#\s*(.+)$/);
-                        if (commentMatch) {
-                            value = commentMatch[1].trim();
-                            valueInlineComment = commentMatch[2].trim();
-                        }
-                        // 引用符を除去
-                        if ((value.startsWith('"') && value.endsWith('"')) ||
-                            (value.startsWith("'") && value.endsWith("'"))) {
-                            value = value.slice(1, -1);
-                        }
+                        // 行末コメントを分離し、引用符を除去
+                        const split = splitInlineComment(valueMatch[1]);
+                        value = unquoteValue(split.value);
+                        valueInlineComment = split.inlineComment;
                         // value の上のコメント
                         const valueComments = extractValueComments(lines, j, lineNum + 1, valueInlineComment);
                         valueAboveComment = valueComments.aboveComment;
@@ -422,102 +416,6 @@ export function resolveStepOrTaskTemplate(
     return undefined;
 }
 
-/**
- * 指定行を含むテンプレートの範囲を返す（template-features.tsから移動）
- */
-function findContainingTemplateRange(
-    lines: string[],
-    cursorLine: number
-): { start: number; end: number } | undefined {
-    // まず templates: セクションを見つけてそのインデントを取得
-    let templatesLine = -1;
-    let templatesIndent = 0;
-
-    for (let i = cursorLine; i >= 0; i--) {
-        const line = lines[i];
-
-        // ドキュメント区切り
-        if (line.trim() === '---') {
-            break;
-        }
-
-        const templatesMatch = line.match(/^(\s*)templates:/);
-        if (templatesMatch) {
-            templatesLine = i;
-            templatesIndent = templatesMatch[1].length;
-            break;
-        }
-    }
-
-    if (templatesLine === -1) {
-        debugLog('[findContainingTemplateRange] templates: not found');
-        return undefined;
-    }
-
-    // テンプレート定義のインデント: templates: のインデント + 2〜4
-    // (例: templates: が 2 なら、- name: は 4〜6)
-    const expectedTemplateIndent = templatesIndent + 4;
-
-    debugLog('[findContainingTemplateRange] templatesLine:', templatesLine, 'templatesIndent:', templatesIndent, 'expectedTemplateIndent:', expectedTemplateIndent);
-
-    // カーソル位置から上方向に走査してテンプレート定義を探す
-    let templateStartLine = -1;
-
-    for (let i = cursorLine; i > templatesLine; i--) {
-        const line = lines[i];
-
-        // ドキュメント区切り
-        if (line.trim() === '---') {
-            break;
-        }
-
-        // テンプレート定義の開始 (- name: xxx) を検出
-        const templateNameMatch = line.match(/^(\s*)-\s*name:\s*[\w-]+/);
-        if (templateNameMatch) {
-            const indent = templateNameMatch[1].length;
-            // templates: 直下のテンプレート定義のみマッチ (インデント許容範囲: ±2)
-            if (Math.abs(indent - expectedTemplateIndent) <= 2) {
-                templateStartLine = i;
-                debugLog('[findContainingTemplateRange] found template at line:', i, 'indent:', indent);
-                break;
-            }
-        }
-    }
-
-    if (templateStartLine === -1) {
-        debugLog('[findContainingTemplateRange] template definition not found');
-        return undefined;
-    }
-
-    // テンプレート終了行を探す (下方向に走査)
-    const templateIndent = getIndent(lines[templateStartLine]);
-    let templateEndLine = lines.length - 1;
-
-    for (let i = templateStartLine + 1; i < lines.length; i++) {
-        const line = lines[i];
-
-        // 空行はスキップ
-        if (!line.trim()) {
-            continue;
-        }
-
-        // ドキュメント区切り
-        if (line.trim() === '---') {
-            templateEndLine = i - 1;
-            break;
-        }
-
-        // 同じまたは浅いインデントで新しいテンプレート定義が始まったら終了
-        const currentIndent = getIndent(line);
-        if (currentIndent <= templateIndent && line.match(/^\s*-\s*name:/)) {
-            templateEndLine = i - 1;
-            break;
-        }
-    }
-
-    debugLog('[findContainingTemplateRange] result:', { start: templateStartLine, end: templateEndLine });
-    return { start: templateStartLine, end: templateEndLine };
-}
 
 /**
  * ステップ/タスク参照の出力パラメータ定義を検索
@@ -592,97 +490,6 @@ export function findStepOutputArtifactDefinition(
     return result;
 }
 
-/**
- * 指定行を含むステップ/タスクの範囲を返す
- */
-export function findContainingStepOrTaskRange(
-    lines: string[],
-    cursorLine: number
-): { start: number; end: number } | undefined {
-    // steps/dag の中のステップ/タスクを探す
-    // ステップは "- - name:" または "- name:" パターン
-    // タスクは dag.tasks 内の "- name:" パターン
-
-    let stepStartLine = -1;
-    let stepIndent = 0;
-    let stepsOrTasksIndent = -1;
-    let stepCandidateLine = -1;
-    let stepCandidateIndent = 0;
-
-    debugLog('[findContainingStepOrTaskRange] cursorLine:', cursorLine);
-
-    // カーソル位置から上方向に検索して、steps/tasksセクションとステップ/タスク定義を探す
-    for (let i = cursorLine; i >= 0; i--) {
-        const line = lines[i];
-
-        // ドキュメント区切り
-        if (line.trim() === '---') {
-            break;
-        }
-
-        // steps: または tasks: セクションの検出
-        const stepsMatch = line.match(/^(\s*)(steps|tasks):/);
-        if (stepsMatch) {
-            stepsOrTasksIndent = stepsMatch[1].length;
-            debugLog('[findContainingStepOrTaskRange] found steps/tasks at line:', i, 'indent:', stepsOrTasksIndent);
-
-            // 候補ステップが有効かチェック
-            if (stepCandidateLine !== -1 && stepCandidateIndent > stepsOrTasksIndent) {
-                stepStartLine = stepCandidateLine;
-                stepIndent = stepCandidateIndent;
-                debugLog('[findContainingStepOrTaskRange] validated candidate step at line:', stepStartLine, 'indent:', stepIndent);
-                break;
-            }
-            // 候補が無効だった場合は検索続行
-            continue;
-        }
-
-        // ステップ/タスク名の検出
-        // steps の場合: "- - name:" または "- name:"
-        // tasks の場合: "- name:"
-        const stepMatch = line.match(/^(\s*)-\s*(?:-\s*)?name:\s*([\w-]+)/);
-        if (stepMatch) {
-            const indent = stepMatch[1].length;
-            debugLog('[findContainingStepOrTaskRange] line', i, 'matched step pattern, indent:', indent, 'line:', line.trim());
-
-            // まだ候補を見つけていない場合、または今見つけたものがより浅いインデントの場合、候補として保持
-            // （ステップはparametersなどの内部要素より浅いインデントのはず）
-            if (stepCandidateLine === -1 || indent < stepCandidateIndent) {
-                stepCandidateLine = i;
-                stepCandidateIndent = indent;
-                debugLog('[findContainingStepOrTaskRange] set as candidate, indent:', indent);
-            }
-        }
-    }
-
-    if (stepStartLine === -1) {
-        debugLog('[findContainingStepOrTaskRange] step/task not found');
-        return undefined;
-    }
-
-    // ステップ終了行を探す（下方向に検索）
-    let stepEndLine = lines.length - 1;
-    for (let i = stepStartLine + 1; i < lines.length; i++) {
-        const line = lines[i];
-
-        if (!line.trim()) continue;
-
-        if (line.trim() === '---') {
-            stepEndLine = i - 1;
-            break;
-        }
-
-        const currentIndent = getIndent(line);
-        // 同じまたは浅いインデントで新しいステップが始まったら終了
-        if (currentIndent <= stepIndent && line.match(/^\s*-/)) {
-            stepEndLine = i - 1;
-            break;
-        }
-    }
-
-    debugLog('[findContainingStepOrTaskRange] result:', { start: stepStartLine, end: stepEndLine });
-    return { start: stepStartLine, end: stepEndLine };
-}
 
 // ============================================================================
 // スクリプト結果検索

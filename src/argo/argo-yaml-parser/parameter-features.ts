@@ -26,9 +26,13 @@ import {
     extractParameterDescription,
     extractValueComments,
     extractLineComments,
-    extractObjectProperties
+    extractObjectProperties,
+    unquoteValue,
+    splitInlineComment,
+    findContainingTemplateRange,
+    findContainingStepOrTaskRange,
+    findVariableAtOffset
 } from './utils';
-import { findContainingTemplateRange } from './template-features';
 
 // ============================================================================
 // パラメータ参照検出
@@ -376,18 +380,10 @@ function findParameterInRange(
                     // value: を検出
                     const valueMatch = nextLine.match(/^\s*value:\s*(.+)/);
                     if (valueMatch) {
-                        value = valueMatch[1].trim();
-                        // 行末コメントを分離
-                        const valueCommentMatch = value.match(/^(.+?)\s*#\s*(.+)$/);
-                        if (valueCommentMatch) {
-                            value = valueCommentMatch[1].trim();
-                            valueInlineComment = valueCommentMatch[2].trim();
-                        }
-                        // 引用符を除去
-                        if ((value.startsWith('"') && value.endsWith('"')) ||
-                            (value.startsWith("'") && value.endsWith("'"))) {
-                            value = value.slice(1, -1);
-                        }
+                        // 行末コメントを分離し、引用符を除去
+                        const split = splitInlineComment(valueMatch[1]);
+                        value = unquoteValue(split.value);
+                        valueInlineComment = split.inlineComment;
                         // value の上の行のコメントも取得
                         const valueComments = extractValueComments(lines, j, lineNum + 1, valueInlineComment);
                         valueAboveComment = valueComments.aboveComment;
@@ -548,20 +544,10 @@ export function findOutputParameterInRange(
                             const pathMatch = valueFromLine.match(/^\s*(path|expression|parameter|default):\s*(.+)/);
                             if (pathMatch) {
                                 const valueType = pathMatch[1];
-                                let valueContent = pathMatch[2].trim();
-
-                                // 行末コメントを分離
-                                const commentMatch = valueContent.match(/^(.+?)\s*#\s*(.+)$/);
-                                if (commentMatch) {
-                                    valueContent = commentMatch[1].trim();
-                                    valueInlineComment = commentMatch[2].trim();
-                                }
-
-                                // 引用符を除去
-                                if ((valueContent.startsWith('"') && valueContent.endsWith('"')) ||
-                                    (valueContent.startsWith("'") && valueContent.endsWith("'"))) {
-                                    valueContent = valueContent.slice(1, -1);
-                                }
+                                // 行末コメントを分離し、引用符を除去
+                                const split = splitInlineComment(pathMatch[2]);
+                                const valueContent = unquoteValue(split.value);
+                                valueInlineComment = split.inlineComment;
 
                                 valueFrom = `${valueType}: ${valueContent}`;
 
@@ -703,18 +689,10 @@ export function findArtifactInRange(
 
                     const pathMatch = nextLine.match(/^\s*path:\s*(.+)/);
                     if (pathMatch) {
-                        path = pathMatch[1].trim();
-                        // 行末コメントを分離
-                        const commentMatch = path.match(/^(.+?)\s*#\s*(.+)$/);
-                        if (commentMatch) {
-                            path = commentMatch[1].trim();
-                            pathInlineComment = commentMatch[2].trim();
-                        }
-                        // 引用符を除去
-                        if ((path.startsWith('"') && path.endsWith('"')) ||
-                            (path.startsWith("'") && path.endsWith("'"))) {
-                            path = path.slice(1, -1);
-                        }
+                        // 行末コメントを分離し、引用符を除去
+                        const split = splitInlineComment(pathMatch[1]);
+                        path = unquoteValue(split.value);
+                        pathInlineComment = split.inlineComment;
                         // path の上のコメントを取得
                         const pathComments = extractValueComments(lines, j, lineNum + 1, pathInlineComment);
                         pathAboveComment = pathComments.aboveComment;
@@ -848,18 +826,10 @@ export function findOutputArtifactInRange(
 
                     const pathMatch = nextLine.match(/^\s*path:\s*(.+)/);
                     if (pathMatch) {
-                        path = pathMatch[1].trim();
-                        // 行末コメントを分離
-                        const commentMatch = path.match(/^(.+?)\s*#\s*(.+)$/);
-                        if (commentMatch) {
-                            path = commentMatch[1].trim();
-                            pathInlineComment = commentMatch[2].trim();
-                        }
-                        // 引用符を除去
-                        if ((path.startsWith('"') && path.endsWith('"')) ||
-                            (path.startsWith("'") && path.endsWith("'"))) {
-                            path = path.slice(1, -1);
-                        }
+                        // 行末コメントを分離し、引用符を除去
+                        const split = splitInlineComment(pathMatch[1]);
+                        path = unquoteValue(split.value);
+                        pathInlineComment = split.inlineComment;
                         // path の上のコメントを取得
                         const pathComments = extractValueComments(lines, j, lineNum + 1, pathInlineComment);
                         pathAboveComment = pathComments.aboveComment;
@@ -976,98 +946,6 @@ export function findItemSourceDefinition(
     return findWithItemsOrParamInRange(document, lines, stepRange);
 }
 
-/**
- * 指定行を含むステップ/タスクの範囲を返す
- * （workflow-features.tsに移動すべきだが、ここでも必要なので一時的に定義）
- */
-function findContainingStepOrTaskRange(
-    lines: string[],
-    cursorLine: number
-): { start: number; end: number } | undefined {
-    // steps/dag の中のステップ/タスクを探す
-    // ステップは "- - name:" または "- name:" パターン
-    // タスクは dag.tasks 内の "- name:" パターン
-
-    let stepStartLine = -1;
-    let stepIndent = 0;
-    let stepsOrTasksIndent = -1;
-    let stepCandidateLine = -1;
-    let stepCandidateIndent = 0;
-
-    debugLog('[findContainingStepOrTaskRange] cursorLine:', cursorLine);
-
-    // カーソル位置から上方向に検索して、steps/tasksセクションとステップ/タスク定義を探す
-    for (let i = cursorLine; i >= 0; i--) {
-        const line = lines[i];
-
-        // ドキュメント区切り
-        if (line.trim() === '---') {
-            break;
-        }
-
-        // steps: または tasks: セクションの検出
-        const stepsMatch = line.match(/^(\s*)(steps|tasks):/);
-        if (stepsMatch) {
-            stepsOrTasksIndent = stepsMatch[1].length;
-            debugLog('[findContainingStepOrTaskRange] found steps/tasks at line:', i, 'indent:', stepsOrTasksIndent);
-
-            // 候補ステップが有効かチェック
-            if (stepCandidateLine !== -1 && stepCandidateIndent > stepsOrTasksIndent) {
-                stepStartLine = stepCandidateLine;
-                stepIndent = stepCandidateIndent;
-                debugLog('[findContainingStepOrTaskRange] validated candidate step at line:', stepStartLine, 'indent:', stepIndent);
-                break;
-            }
-            // 候補が無効だった場合は検索続行
-            continue;
-        }
-
-        // ステップ/タスク名の検出
-        // steps の場合: "- - name:" または "- name:"
-        // tasks の場合: "- name:"
-        const stepMatch = line.match(/^(\s*)-\s*(?:-\s*)?name:\s*([\w-]+)/);
-        if (stepMatch) {
-            const indent = stepMatch[1].length;
-            debugLog('[findContainingStepOrTaskRange] line', i, 'matched step pattern, indent:', indent, 'line:', line.trim());
-
-            // まだ候補を見つけていない場合、または今見つけたものがより浅いインデントの場合、候補として保持
-            // （ステップはparametersなどの内部要素より浅いインデントのはず）
-            if (stepCandidateLine === -1 || indent < stepCandidateIndent) {
-                stepCandidateLine = i;
-                stepCandidateIndent = indent;
-                debugLog('[findContainingStepOrTaskRange] set as candidate, indent:', indent);
-            }
-        }
-    }
-
-    if (stepStartLine === -1) {
-        debugLog('[findContainingStepOrTaskRange] step/task not found');
-        return undefined;
-    }
-
-    // ステップ終了行を探す（下方向に検索）
-    let stepEndLine = lines.length - 1;
-    for (let i = stepStartLine + 1; i < lines.length; i++) {
-        const line = lines[i];
-
-        if (!line.trim()) continue;
-
-        if (line.trim() === '---') {
-            stepEndLine = i - 1;
-            break;
-        }
-
-        const currentIndent = getIndent(line);
-        // 同じまたは浅いインデントで新しいステップが始まったら終了
-        if (currentIndent <= stepIndent && line.match(/^\s*-/)) {
-            stepEndLine = i - 1;
-            break;
-        }
-    }
-
-    debugLog('[findContainingStepOrTaskRange] result:', { start: stepStartLine, end: stepEndLine });
-    return { start: stepStartLine, end: stepEndLine };
-}
 
 /**
  * 指定範囲内から withItems または withParam を検索
@@ -1106,12 +984,8 @@ export function findWithItemsOrParamInRange(
         const withParamMatch = line.match(/^(\s*)withParam:\s*(.+)/);
         if (withParamMatch) {
             debugLog('[findWithItemsOrParamInRange] found withParam at line:', lineNum);
-            let paramExpression = withParamMatch[2].trim();
             // クオートを除去
-            if ((paramExpression.startsWith('"') && paramExpression.endsWith('"')) ||
-                (paramExpression.startsWith("'") && paramExpression.endsWith("'"))) {
-                paramExpression = paramExpression.slice(1, -1);
-            }
+            const paramExpression = unquoteValue(withParamMatch[2]);
             const comments = extractLineComments(lines, lineNum);
 
             return {
@@ -1205,11 +1079,7 @@ function parseItemValue(value: string): ItemValue {
     }
 
     // 文字列（クオート除去）
-    let strValue = value;
-    if ((strValue.startsWith('"') && strValue.endsWith('"')) ||
-        (strValue.startsWith("'") && strValue.endsWith("'"))) {
-        strValue = strValue.slice(1, -1);
-    }
+    const strValue = unquoteValue(value);
 
     return { value: strValue, valueType: 'string' };
 }

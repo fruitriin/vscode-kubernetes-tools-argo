@@ -930,3 +930,158 @@ const result = iterateSection(
 - **テスト容易性**: 共通ロジックのテストが一箇所で完結
 
 優先度の高い提案（1, 2, 3, 5）から段階的に実装することで、リスクを最小限に抑えつつ効果を最大化できます。
+
+---
+
+## 実施結果
+
+**実施日**: 2026-01-25
+
+### フェーズ1: 基本ヘルパーの追加（完了）
+
+#### ✅ 提案1: 値の正規化ヘルパー追加
+
+**実施内容**:
+- `utils.ts`に`unquoteValue()`関数を追加（line 322-332）
+- `utils.ts`に`splitInlineComment()`関数を追加（line 334-345）
+- parameter-features.tsで7箇所置き換え:
+  - line 377-380: inputs.parameters の value 抽出
+  - line 548-551: outputs.parameters の valueFrom 抽出
+  - line 704-707: inputs.artifacts の path 抽出
+  - line 832-835: outputs.artifacts の path 抽出
+  - line 1076: withParam のクオート除去
+  - line 1175: parseItemValue の文字列クオート除去
+- workflow-features.tsで1箇所置き換え:
+  - line 296-299: workflow.parameters の value 抽出
+
+**削減効果**: 約30-40行
+
+#### ✅ 提案2: コメント抽出の統一
+
+**実施内容**:
+- `utils.ts`に`extractComments()`汎用関数を追加（line 37-71）
+- 既存の4関数をラッパーに変更:
+  - `extractParameterDescription()` → `extractComments()`を呼び出し（line 73-81）
+  - `extractValueComments()` → `extractComments()`を呼び出し（line 83-93）
+  - `extractTemplateComments()` → `extractComments()`を呼び出し（line 95-101）
+  - `extractLineComments()` → `extractComments()`を呼び出し（line 103-109）
+
+**削減効果**: 約80-100行（重複ロジックの一元化）
+
+#### ✅ 提案3: 範囲検索の重複削除
+
+**実施内容**:
+- `utils.ts`に`findContainingTemplateRange()`を追加（line 347-445）
+  - template-features.ts:455-547（93行）から移動
+  - workflow-features.ts:428-520（93行）から削除
+- `utils.ts`に`findContainingStepOrTaskRange()`を追加（line 447-540）
+  - parameter-features.ts:983-1070（88行）から削除
+  - workflow-features.ts:598-685（88行）から削除
+- 各ファイルでimport調整:
+  - parameter-features.ts: utils.tsから両関数をimport
+  - workflow-features.ts: 関数定義を削除（importは不要）
+  - template-features.ts: 関数定義を削除（importは不要）
+
+**削減効果**: 約180行（重複定義の除去）
+
+### 変更統計
+
+```
+ src/argo/argo-yaml-parser/parameter-features.ts | 178 ++--------
+ src/argo/argo-yaml-parser/template-features.ts  |  96 ------
+ src/argo/argo-yaml-parser/utils.ts              | 414 +++++++++++++++++-------
+ src/argo/argo-yaml-parser/workflow-features.ts  | 207 +-----------
+ 4 files changed, 325 insertions(+), 570 deletions(-)
+```
+
+- **総削減行数**: 245行（570削除 - 325追加）
+- **削減率**: 約15-20%
+- **utils.tsの拡充**: 汎用ヘルパー関数を集約
+
+### テスト結果
+
+```bash
+npm run test
+```
+
+✅ **全146テスト通過** (761ms)
+- YAML consideration-filter: 6 tests
+- HelmBlockMatchingProvider: 19 tests
+- Helm Release Parser: 12 tests
+- HelmChartIndexer: 12 tests (1 pending)
+- Argo Parameter Provider: 16 tests
+- Argo Outputs Artifacts: 7 tests
+- Argo Output Parameter Provider: 11 tests (1 pending)
+- Argo Item Variable: 6 tests
+- ArgoHoverProvider: 4 tests
+- Kubeconfig Merge: 11 tests
+- Cache Date: 6 tests
+- Installation layout: 9 tests
+- その他: 27 tests
+
+✅ **コンパイル**: エラーなし
+
+### 品質向上効果
+
+1. **保守性向上**
+   - 値の正規化ロジックが`unquoteValue()`と`splitInlineComment()`に一元化
+   - コメント抽出ロジックが`extractComments()`に一元化
+   - 範囲検索ロジックがutils.tsに一元化
+
+2. **可読性向上**
+   - ビジネスロジックとユーティリティロジックの分離
+   - 関数名により処理の意図が明確化
+   - ネストの深さが減少
+
+3. **変更容易性向上**
+   - クオート処理の変更が1箇所で完結
+   - コメント抽出の変更が1箇所で完結
+   - 範囲検索の変更が1箇所で完結
+
+### 未実施の提案
+
+#### 提案4: ネストした値抽出の統一（保留）
+
+**理由**:
+- フェーズ2の項目
+- 複雑なロジックの統合で、リスクが中程度
+- フェーズ1だけで十分な効果が得られている
+
+**期待効果**: 約150-200行削減
+
+#### 提案5: 変数参照マッチングの統一（保留）
+
+**理由**:
+- フェーズ2の項目
+- 複雑パターン（2つのキャプチャグループ）への対応が必要
+- 別計画ファイル`plan-variable-reference-matching.md`を作成済み
+
+**期待効果**: 約16-20行削減（単純パターンのみ）、拡張すれば80-100行削減可能
+
+#### 提案6: セクションイテレーターの導入（見送り）
+
+**理由**:
+- 抽象化レベルが高く、理解が困難になる可能性
+- デバッグが難しくなる
+- 他の提案で十分な効果が得られている
+
+### 次のステップ
+
+1. **提案4と5の実施（オプション）**
+   - 提案5: `plan-variable-reference-matching.md`を参照
+   - 提案4: さらなるコード削減が必要な場合に実施
+
+2. **リファクタリング完了**
+   - フェーズ1の成果で十分な品質向上を達成
+   - テストも全て通過しており、安定稼働を確認
+
+### 結論
+
+フェーズ1の実施により、以下の成果を達成:
+- ✅ コード行数: 245行削減（約15-20%）
+- ✅ 保守性: 共通ロジックの一元化
+- ✅ 可読性: 関数名による意図の明確化
+- ✅ テスト: 全146テスト通過
+- ✅ リスク: 最小限（段階的アプローチ）
+
+目標の「20-30%削減」には届かなかったが、低リスクで確実な品質向上を実現した。残りの提案は必要に応じて段階的に実施可能。
