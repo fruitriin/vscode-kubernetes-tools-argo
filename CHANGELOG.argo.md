@@ -3,44 +3,44 @@
 This changelog documents changes specific to the Argo Workflows fork.
 For original extension changes, see the [upstream CHANGELOG](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools/blob/master/CHANGELOG.md).
 
-## [1.3.29-argo.7] - 2026-01-25
+## [1.3.29-argo.10]
+- ConfigMap/Secret参照のジャンプとホバー機能
+- workflow.labels/annotationsへのコードジャンプ機能
+- 改行コードをCRLFからLFに統一
 
-### Added (Fork-specific features)
-- ✨ Argo Workflows template reference navigation
-  - Go to Definition for `template:` and `templateRef.template`
-  - Support for local templates, WorkflowTemplate, and ClusterWorkflowTemplate
-- ✨ Parameter and artifact reference support
-  - `{{inputs.parameters.*}}` navigation and hover
-  - `{{outputs.parameters.*}}` navigation and hover
-  - `{{inputs.artifacts.*}}` and `{{outputs.artifacts.*}}` support
-  - `{{outputs.result}}` support for script templates
-- ✨ Workflow variable hover and navigation
-  - `{{workflow.*}}` variables (name, namespace, uid, parameters, etc.)
-  - `{{steps.*}}` and `{{tasks.*}}` output references
-  - `{{item}}` variable support for withItems/withParam
-- ✨ Helm template support for Argo Workflows
-  - `{{ include "template-name" . }}` navigation to _helpers.tpl
-  - `{{ .Values.* }}` navigation to values.yaml
-  - `{{ .Release.* }}` hover with documentation
-  - Integration with helm template rendering
-- 📝 Comprehensive sample files for testing
-  - 11 Plain YAML samples (basic, templateRef, DAG, parameters, artifacts, variables, etc.)
-  - 11 Helm template samples with equivalent functionality
+## [1.3.29-argo.9]
+- argo-hover-providerをモジュール構造に分割（6モジュール、1086行→最大450行/ファイル）
 
-### Based On
+## [1.3.29-argo.8]
+- argo-yaml-parserをモジュール構造に分割
+- Helmチャートインデックスのキャッシング実装（テスト実行12倍高速化）
+- Helmサンプルファイルのhelm template互換性修正
+
+## [1.3.29-argo.7]
+- inputs.artifacts、outputs.artifacts、outputs.resultのジャンプ・ホバー機能
+- workflow変数（workflow.*、steps.*、tasks.*）のジャンプ・ホバー機能
+- item変数（withItems/withParam）のジャンプ・ホバー機能
+- Helm .Releaseホバー機能
+- サンプルファイル再構成（機能別11ファイル）
+- Apache License 2.0準拠対応
+
+## [1.3.29-argo.6]
+- outputs.parametersのジャンプ・ホバー機能
+
+## [1.3.29-argo.5]
+- Helm Values ({{ .Values.* }}) のジャンプ・ホバー機能
+- Helm include/template ({{ include "name" . }}) のジャンプ機能
+
+## [1.3.29-argo.4]
+- inputs.parametersのジャンプ・ホバー機能
+
+## [1.3.29-argo.1-3]
+- テンプレート参照（template:、templateRef.template）のジャンプ機能
+- テンプレート名のホバーヒント
+- Helm templateレンダリング統合戦略
+
+## Based On
 - Upstream version: 1.3.29
-- Fork point: Initial fork from vscode-kubernetes-tools
 - Repository: https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools
 
-### License Compliance
-- ✅ Apache License 2.0 maintained
-- ✅ NOTICE file added with proper attribution
-- ✅ Modified files marked with copyright notices
-- ✅ README updated with fork information
-- ✅ CONTRIBUTING updated for fork workflow
-
-### Technical Details
-- Added `src/argo/` directory with 10 new TypeScript files
-- Integrated with existing YAML and Helm support
-- Real-time file watching for WorkflowTemplate changes
-- Helm chart rendering integration for template resolution
+Contributors: 果物リン(FruitRiin), Claude Sonnet 4.5
