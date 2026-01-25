@@ -6,15 +6,15 @@ For original extension changes, see the [upstream CHANGELOG](https://github.com/
 ## [1.3.29-argo.10]
 - ConfigMap/Secret参照のジャンプとホバー機能
 - workflow.labels/annotationsへのコードジャンプ機能
-- 改行コードをCRLFからLFに統一
+- 改行コードとしてCRLFが混在していたのでLFに統一
 
 ## [1.3.29-argo.9]
 - argo-hover-providerをモジュール構造に分割（6モジュール、1086行→最大450行/ファイル）
 
 ## [1.3.29-argo.8]
 - argo-yaml-parserをモジュール構造に分割
-- Helmチャートインデックスのキャッシング実装（テスト実行12倍高速化）
 - Helmサンプルファイルのhelm template互換性修正
+- Fix: outputs を実装した前後で動作が非常に遅くなっていたのを修正
 
 ## [1.3.29-argo.7]
 - inputs.artifacts、outputs.artifacts、outputs.resultのジャンプ・ホバー機能
