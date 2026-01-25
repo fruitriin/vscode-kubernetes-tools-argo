@@ -5,7 +5,9 @@
 ### ✅ 実装済み機能
 
 #### ホバー機能（完全対応）
-`argo-hover-provider.ts` (L899-1072) で以下の変数すべてにホバー表示を実装済み:
+**注意**: `argo-hover-provider`は現在モジュール構造に分割されています。
+
+`argo-hover-provider/workflow-variable-hovers.ts` で以下の変数すべてにホバー表示を実装済み:
 
 - **基本情報**: `workflow.name`, `workflow.namespace`, `workflow.uid`
 - **実行情報**: `workflow.serviceAccountName`, `workflow.duration`, `workflow.priority`
@@ -18,7 +20,7 @@
 - **グローバル出力**: `workflow.outputs.parameters.*`, `workflow.outputs.artifacts.*`
 
 #### コードジャンプ機能（部分対応）
-`argo-definition-provider.ts` (L67-81) で以下のみ実装済み:
+`argo-definition-provider.ts` (L80-94) で以下のみ実装済み:
 
 - ✅ `workflow.parameters.xxx` → `spec.arguments.parameters` の定義へジャンプ可能
 
@@ -40,9 +42,11 @@
 
 ## 📝 実装手順
 
-### 1️⃣ argo-yaml-parser.ts にヘルパー関数を追加
+### 1️⃣ argo-yaml-parser にヘルパー関数を追加
 
-**ファイル**: `src/argo/argo-yaml-parser.ts`
+**注意**: `argo-yaml-parser`は現在モジュール構造に分割されています。
+
+**追加対象ファイル**: `src/argo/argo-yaml-parser/workflow-features.ts`
 
 新しい関数を追加:
 - `findWorkflowLabelDefinition(document: TextDocument, labelKey: string): DefinitionInfo | undefined`
@@ -56,13 +60,22 @@
 
 **参考実装**: `findWorkflowParameterDefinition()` (既存の実装パターンを踏襲)
 
+**`src/argo/argo-yaml-parser/index.ts`へのre-export追加**:
+```typescript
+export {
+    // ... 既存のエクスポート ...
+    findWorkflowLabelDefinition,
+    findWorkflowAnnotationDefinition
+} from './workflow-features';
+```
+
 ### 2️⃣ argo-definition-provider.ts にジャンプロジックを追加
 
 **ファイル**: `src/argo/argo-definition-provider.ts`
 
-**変更箇所**: L67-81 の `workflow.*` 変数処理部分
+**変更箇所**: L80-94 の `workflow.*` 変数処理部分
 
-**現在のコード**:
+**現在のコード** (L80-94):
 ```typescript
 // 0. Workflow 変数参照をチェック ({{workflow.*}})
 const workflowRef = findWorkflowVariableReferenceAtPosition(document, position);
@@ -108,22 +121,11 @@ if (workflowRef.type === 'workflow.annotations' && workflowRef.subKey && workflo
 - `.json` サフィックス（例: `workflow.labels.json`）の場合はジャンプ不可（すべてのラベル/アノテーションをJSON形式で返すため、特定の定義位置が存在しない）
 - 定義が見つからない場合は `undefined` を返し、エラーを表示しない（ホバー機能は引き続き動作）
 
-### 3️⃣ エクスポートの追加
-
-**ファイル**: `src/argo/argo-yaml-parser.ts`
-
-追加した関数を `argo-definition-provider.ts` で使用できるようにエクスポート:
-```typescript
-export {
-    // ... 既存のエクスポート ...
-    findWorkflowLabelDefinition,
-    findWorkflowAnnotationDefinition
-};
-```
+### 3️⃣ import文の追加
 
 **ファイル**: `src/argo/argo-definition-provider.ts`
 
-import文に追加:
+import文に追加（`argo-yaml-parser/index.ts`からre-exportされた関数をimport）:
 ```typescript
 import {
     // ... 既存のインポート ...
@@ -162,22 +164,25 @@ import {
 
 ## 📁 変更ファイル一覧
 
-1. `src/argo/argo-yaml-parser.ts`
+1. `src/argo/argo-yaml-parser/workflow-features.ts`
    - 新規関数追加: `findWorkflowLabelDefinition()`
    - 新規関数追加: `findWorkflowAnnotationDefinition()`
-   - エクスポート追加
 
-2. `src/argo/argo-definition-provider.ts`
+2. `src/argo/argo-yaml-parser/index.ts`
+   - 上記関数のre-export追加
+
+3. `src/argo/argo-definition-provider.ts`
    - インポート追加
-   - L67-81 の workflow 変数処理部分にコード追加
+   - L80-94 の workflow 変数処理部分にコード追加
 
 ## 🎨 実装パターン参考
 
-既存の `findWorkflowParameterDefinition()` 実装を参考にする:
+既存の `findWorkflowParameterDefinition()` (`argo-yaml-parser/workflow-features.ts`内) 実装を参考にする:
 - YAML パース方法
 - コメント抽出方法
 - `DefinitionInfo` の構築方法
 - インデント判定ロジック
+- `utils.ts` の共通ユーティリティ関数の活用
 
 ## ⚠️ 注意事項
 

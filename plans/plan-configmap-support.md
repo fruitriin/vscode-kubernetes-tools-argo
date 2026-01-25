@@ -117,8 +117,11 @@ spec:
 
 ### 新規ファイル
 
-#### 1. `src/argo/configmap-parser.ts`
-ConfigMapとSecretのパース処理を担当
+#### 1. `src/argo/argo-yaml-parser/configmap-features.ts`
+
+**注意**: `argo-yaml-parser`は現在モジュール構造に分割されています。
+
+ConfigMapとSecretのパース処理を担当する新規モジュール。
 
 **エクスポート関数**:
 ```typescript
@@ -145,6 +148,15 @@ export function findConfigMapKeyDefinition(
     document: vscode.TextDocument,
     keyName: string
 ): KeyDefinition | undefined;
+```
+
+**`src/argo/argo-yaml-parser/index.ts`へのre-export追加**:
+```typescript
+export {
+    findConfigMapReferenceAtPosition,
+    findConfigMapDefinition,
+    findConfigMapKeyDefinition
+} from './configmap-features';
 ```
 
 **型定義**:
@@ -222,7 +234,11 @@ if (configMapRef) {
 }
 ```
 
-#### 2. `src/argo/argo-hover-provider.ts`
+#### 2. `src/argo/argo-hover-provider/`
+
+**注意**: `argo-hover-provider`は現在モジュール構造に分割されています。
+
+**追加対象ファイル**: `src/argo/argo-hover-provider/index.ts`
 
 **追加箇所**: `provideHover()` メソッド内
 
@@ -230,14 +246,25 @@ if (configMapRef) {
 // ConfigMap/Secret参照のホバー
 const configMapRef = findConfigMapReferenceAtPosition(document, position);
 if (configMapRef) {
-    return await this.createConfigMapHover(configMapRef);
+    return await createConfigMapHover(configMapRef, this.configMapIndexer);
 }
 ```
 
-**新規メソッド**:
+**新規ファイル**: `src/argo/argo-hover-provider/configmap-hovers.ts`
+
+ConfigMap/Secret関連のホバー機能を専用モジュールとして作成:
+
 ```typescript
-private async createConfigMapHover(
-    configMapRef: ConfigMapReference
+import * as vscode from 'vscode';
+import { ConfigMapReference } from '../argo-types';
+import { ConfigMapIndexer } from '../configmap-indexer';
+
+/**
+ * ConfigMap/Secret参照のホバー内容を生成
+ */
+export async function createConfigMapHover(
+    configMapRef: ConfigMapReference,
+    configMapIndexer: ConfigMapIndexer
 ): Promise<vscode.Hover> {
     const md = new vscode.MarkdownString();
 
@@ -245,7 +272,7 @@ private async createConfigMapHover(
         md.appendMarkdown(`**${configMapRef.kind} Reference**\n\n`);
         md.appendMarkdown(`\`${configMapRef.resourceName}\`\n\n`);
 
-        const definition = await this.configMapIndexer.findConfigMap(
+        const definition = await configMapIndexer.findConfigMap(
             configMapRef.resourceName!,
             configMapRef.kind
         );
@@ -269,6 +296,11 @@ private async createConfigMapHover(
 
     return new vscode.Hover(md, configMapRef.range);
 }
+```
+
+**index.tsへのimport追加**:
+```typescript
+import { createConfigMapHover } from './configmap-hovers';
 ```
 
 #### 3. `src/argo/argo-types.ts`
