@@ -79,19 +79,41 @@ F5キーで"Extension"起動設定を使用し、Extension Development Hostで�
 
 ## サンプルファイル
 
-`samples/argo/` - プレーンなArgo Workflowsマニフェスト：
-- `workflow.yaml` - 基本的なWorkflow（ローカルテンプレート、templateRef、DAG）
+詳細は [`samples/README.md`](samples/README.md) を参照。
+
+### Plain YAML版 (`samples/argo/`)
+
+機能別に分割されたArgo Workflowsマニフェスト（11ファイル）：
+
+**基本構文:**
+- `workflow-basic.yaml` - ローカルテンプレート、steps構造
+- `workflow-templateref.yaml` - WorkflowTemplate/ClusterWorkflowTemplate参照
+- `workflow-dag.yaml` - DAG構造、並列実行
+
+**データフロー:**
+- `workflow-parameters.yaml` - inputs/outputs.parameters、クオートパターン
+- `workflow-artifacts.yaml` - inputs/outputs.artifacts
+- `workflow-result.yaml` - outputs.result（スクリプト結果）
+
+**変数:**
+- `workflow-variables.yaml` - workflow.*変数全種類
+- `workflow-item.yaml` - item変数（withItems/withParam）
+
+**リソース定義:**
 - `workflow-template.yaml` - WorkflowTemplate定義
 - `cluster-workflow-template.yaml` - ClusterWorkflowTemplate定義
 - `cron-workflow.yaml` - CronWorkflow定義
 
-`samples/helm/` - Helmチャート形式のArgo Workflows：
-- `templates/workflow.yaml` - Workflow（Helmテンプレート）
-- `templates/workflow-template.yaml` - WorkflowTemplate
-- `templates/cron-workflow.yaml` - CronWorkflow
-- `values.yaml` - 設定値
+### Helm版 (`samples/helm/templates/`)
 
-"定義へ移動"機能およびHelm言語サポートのテストに使用可能。
+Plain版と同じ構文を提供しつつ、Helm機能を追加（11ファイル）：
+
+- Plain版と同名のファイル8種類（`.Values`参照、Argoエスケープ）
+- `workflow-template.yaml` - WorkflowTemplate（Helm構文含む）
+- `cron-workflow.yaml` - CronWorkflow（Helm構文含む）
+- `configmap-helm.yaml` - Helm専用機能テスト（include/template、.Release.*）
+
+各ファイルはヘッダーコメントで動作確認方法を明記。"定義へ移動"、ホバー、補完機能のテストに使用可能。
 
 ## 開発知見
 
