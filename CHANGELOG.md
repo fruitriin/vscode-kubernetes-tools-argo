@@ -1,5 +1,15 @@
 # Change Log
 
+## [1.3.29-argo.10]
+
+### Chore
+* **改行コードをCRLFからLFに統一** - argo-workflow-supportブランチで追加された全ファイルの改行コードを統一
+  * 対象: Argoソースファイル(26個)、サンプルYAML(19個)、計画ドキュメント(24個) - 合計69ファイル
+  * nkfコマンドでCRLF→LF変換を実施
+  * **効果**: リポジトリ全体の改行コード統一により、Git差分の一貫性を確保
+
+Contributors: 果物リン(FruitRiin), Claude Sonnet 4.5
+
 ## [1.3.29-argo.9]
 
 ### Refactoring
