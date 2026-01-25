@@ -30,8 +30,7 @@ import {
     unquoteValue,
     splitInlineComment,
     findContainingTemplateRange,
-    findContainingStepOrTaskRange,
-    findVariableAtOffset
+    findContainingStepOrTaskRange
 } from './utils';
 
 // ============================================================================
