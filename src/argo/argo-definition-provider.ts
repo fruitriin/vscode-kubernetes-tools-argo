@@ -20,15 +20,15 @@ import {
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate,
     findArtifactDefinitionInTemplate,
-    findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
-    findOutputArtifactDefinitionInTemplate,
     findStepOutputArtifactDefinition,
     findScriptResultDefinition,
+    findWorkflowVariableReferenceAtPosition,
+    findWorkflowParameterDefinition,
+    findOutputArtifactDefinitionInTemplate,
     findItemVariableReferenceAtPosition,
     findItemSourceDefinition,
-    findWorkflowVariableReferenceAtPosition,
-    findWorkflowParameterDefinition
+    findOutputParameterDefinitionInTemplate
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,

@@ -2,9 +2,9 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import {
     findParameterReferenceAtPosition,
-    findOutputArtifactDefinitionInTemplate,
     findStepOutputArtifactDefinition,
-    findScriptResultDefinition
+    findScriptResultDefinition,
+    findOutputArtifactDefinitionInTemplate
 } from '../../../src/argo/argo-yaml-parser';
 
 suite('Argo Outputs Artifacts Test Suite', () => {
