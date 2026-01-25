@@ -99,6 +99,9 @@ export class HelmChartIndexer implements vscode.Disposable {
     private chartWatchers: Map<string, vscode.FileSystemWatcher> = new Map();
     private disposables: vscode.Disposable[] = [];
     private indexedCharts: Set<string> = new Set();
+    // ファイルパスからチャートディレクトリへのマッピング（キャッシュ）
+    // null は「チャートが見つからなかった」ことを示す
+    private fileToChartMap: Map<string, string | null> = new Map();
 
     /**
      * Helm チャートをインデックス
@@ -364,6 +367,44 @@ export class HelmChartIndexer implements vscode.Disposable {
         for (const key of keysToDelete) {
             this.renderedIndex.delete(key);
         }
+
+        // ファイルパスキャッシュもクリア
+        const filesToDelete: string[] = [];
+        for (const [filePath, cachedChartDir] of this.fileToChartMap.entries()) {
+            if (cachedChartDir === chartDir) {
+                filesToDelete.push(filePath);
+            }
+        }
+        for (const filePath of filesToDelete) {
+            this.fileToChartMap.delete(filePath);
+        }
+    }
+
+    /**
+     * ファイルパスから親ディレクトリを遡ってChart.yamlを探す（同期）
+     */
+    private findChartDirSync(filePath: string): string | null {
+        let currentDir = path.dirname(filePath);
+        const rootDir = path.parse(currentDir).root;
+
+        while (currentDir !== rootDir) {
+            const chartYamlPath = path.join(currentDir, 'Chart.yaml');
+            const chartYmlPath = path.join(currentDir, 'Chart.yml');
+
+            if (fs.existsSync(chartYamlPath) || fs.existsSync(chartYmlPath)) {
+                debugLog('Found Chart.yaml at:', currentDir);
+                return currentDir;
+            }
+
+            const parentDir = path.dirname(currentDir);
+            if (parentDir === currentDir) {
+                break; // 無限ループ防止
+            }
+            currentDir = parentDir;
+        }
+
+        debugLog('No Chart.yaml found for:', filePath);
+        return null;
     }
 
     /**
@@ -371,6 +412,29 @@ export class HelmChartIndexer implements vscode.Disposable {
      */
     async indexChartForFile(filePath: string): Promise<void> {
         debugLog('indexChartForFile called with:', filePath);
+
+        // キャッシュチェック
+        if (this.fileToChartMap.has(filePath)) {
+            const cachedChartDir = this.fileToChartMap.get(filePath);
+            debugLog('Using cached chart dir:', cachedChartDir);
+            if (cachedChartDir) {
+                // チャートが見つかっている場合はインデックス（既にインデックス済みの場合はスキップされる）
+                await this.indexChart(cachedChartDir);
+            }
+            // チャートが見つからない（null）場合は何もしない
+            return;
+        }
+
+        // まず同期的にChart.yamlを探す（高速）
+        const chartDirSync = this.findChartDirSync(filePath);
+        if (chartDirSync) {
+            debugLog('Found chart via sync search:', chartDirSync);
+            this.fileToChartMap.set(filePath, chartDirSync);
+            await this.indexChart(chartDirSync);
+            return;
+        }
+
+        // 同期検索で見つからない場合のみpickChartForFileを使用（フォールバック）
         return new Promise((resolve) => {
             let resolved = false;
 
@@ -380,6 +444,7 @@ export class HelmChartIndexer implements vscode.Disposable {
                 }
                 resolved = true;
                 debugLog('pickChartForFile found chart:', chartDir);
+                this.fileToChartMap.set(filePath, chartDir);
                 await this.indexChart(chartDir);
                 resolve();
             });
@@ -391,6 +456,7 @@ export class HelmChartIndexer implements vscode.Disposable {
                 }
                 resolved = true;
                 debugLog('pickChartForFile timeout - no chart found');
+                this.fileToChartMap.set(filePath, null);
                 // 通知を表示しない（ユーザーリクエストにより削除）
                 // vscode.window.showWarningMessage(
                 //     `Helm chart not found for file: ${filePath}. Argo template navigation may be limited.`
@@ -482,5 +548,6 @@ export class HelmChartIndexer implements vscode.Disposable {
         this.chartWatchers.clear();
         this.renderedIndex.clear();
         this.indexedCharts.clear();
+        this.fileToChartMap.clear();
     }
 }
