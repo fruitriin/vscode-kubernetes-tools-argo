@@ -618,7 +618,28 @@ export function findParameterReferenceAtPosition(
         }
     }
 
-    // パターン2: {{outputs.parameters.パラメータ名}}
+    // パターン2: {{inputs.artifacts.アーティファクト名}}
+    const inputArtifactsRegex = /\{\{inputs\.artifacts\.([\w-]+)\}\}/g;
+    while ((match = inputArtifactsRegex.exec(line)) !== null) {
+        const artifactName = match[1];
+        const artifactStart = match.index + '{{inputs.artifacts.'.length;
+        const artifactEnd = artifactStart + artifactName.length;
+
+        debugLog('[findParameterReferenceAtPosition] inputs.artifacts match:', artifactName, 'range:', artifactStart, '-', artifactEnd, 'cursor:', offset);
+
+        if (offset >= artifactStart && offset <= artifactEnd) {
+            return {
+                type: 'inputs.artifacts',
+                parameterName: artifactName,
+                range: new vscode.Range(
+                    position.line, artifactStart,
+                    position.line, artifactEnd
+                )
+            };
+        }
+    }
+
+    // パターン3: {{outputs.parameters.パラメータ名}}
     const outputsRegex = /\{\{outputs\.parameters\.([\w-]+)\}\}/g;
     while ((match = outputsRegex.exec(line)) !== null) {
         const paramName = match[1];
@@ -639,7 +660,7 @@ export function findParameterReferenceAtPosition(
         }
     }
 
-    // パターン3: {{steps.ステップ名.outputs.parameters.パラメータ名}}
+    // パターン4: {{steps.ステップ名.outputs.parameters.パラメータ名}}
     const stepsRegex = /\{\{steps\.([\w-]+)\.outputs\.parameters\.([\w-]+)\}\}/g;
     while ((match = stepsRegex.exec(line)) !== null) {
         const stepName = match[1];
@@ -662,7 +683,7 @@ export function findParameterReferenceAtPosition(
         }
     }
 
-    // パターン4: {{tasks.タスク名.outputs.parameters.パラメータ名}}
+    // パターン5: {{tasks.タスク名.outputs.parameters.パラメータ名}}
     const tasksRegex = /\{\{tasks\.([\w-]+)\.outputs\.parameters\.([\w-]+)\}\}/g;
     while ((match = tasksRegex.exec(line)) !== null) {
         const taskName = match[1];
@@ -822,6 +843,32 @@ export function findParameterDefinitionInTemplate(
     // 2. そのテンプレート内の inputs.parameters[] を検索
     const result = findParameterInRange(document, lines, templateRange, parameterName);
     debugLog('[findParameterDefinitionInTemplate] result:', result);
+    return result;
+}
+
+/**
+ * カーソル位置を含むテンプレート内から、指定名の入力アーティファクト定義を検索
+ */
+export function findArtifactDefinitionInTemplate(
+    document: vscode.TextDocument,
+    position: vscode.Position,
+    artifactName: string
+): ParameterDefinition | undefined {
+    const text = document.getText();
+    const lines = text.split('\n');
+
+    debugLog('[findArtifactDefinitionInTemplate] artifactName:', artifactName, 'cursorLine:', position.line);
+
+    // 1. カーソル位置を含むテンプレートの範囲を特定
+    const templateRange = findContainingTemplateRange(lines, position.line);
+    debugLog('[findArtifactDefinitionInTemplate] templateRange:', templateRange);
+    if (!templateRange) {
+        return undefined;
+    }
+
+    // 2. そのテンプレート内の inputs.artifacts[] を検索
+    const result = findArtifactInRange(document, lines, templateRange, artifactName);
+    debugLog('[findArtifactDefinitionInTemplate] result:', result);
     return result;
 }
 
@@ -1433,6 +1480,123 @@ function findParameterInRange(
                     range: new vscode.Range(
                         lineNum, nameStart,
                         lineNum, nameStart + parameterName.length
+                    ),
+                    uri: document.uri
+                };
+            }
+        }
+    }
+
+    return undefined;
+}
+
+/**
+ * 指定範囲内から入力アーティファクト定義を検索
+ */
+function findArtifactInRange(
+    document: vscode.TextDocument,
+    lines: string[],
+    range: { start: number; end: number },
+    artifactName: string
+): ParameterDefinition | undefined {
+    let inInputsSection = false;
+    let inArtifactsSection = false;
+    let inputsIndent = 0;
+    let artifactsIndent = 0;
+
+    debugLog('[findArtifactInRange] searching for:', artifactName, 'in range:', range);
+
+    for (let lineNum = range.start; lineNum <= range.end; lineNum++) {
+        const line = lines[lineNum];
+        const currentIndent = getIndent(line);
+
+        // inputs: セクションの検出
+        if (line.match(/^\s*inputs:/)) {
+            inInputsSection = true;
+            inputsIndent = currentIndent;
+            inArtifactsSection = false;
+            debugLog('[findArtifactInRange] found inputs: at line', lineNum, 'indent:', inputsIndent);
+            continue;
+        }
+
+        // inputs セクション外に出た
+        if (inInputsSection && line.trim() && currentIndent <= inputsIndent && !line.match(/^\s*inputs:/)) {
+            debugLog('[findArtifactInRange] left inputs section at line', lineNum);
+            inInputsSection = false;
+            inArtifactsSection = false;
+        }
+
+        // artifacts: セクションの検出
+        if (inInputsSection && line.match(/^\s*artifacts:/)) {
+            inArtifactsSection = true;
+            artifactsIndent = currentIndent;
+            debugLog('[findArtifactInRange] found artifacts: at line', lineNum, 'indent:', artifactsIndent);
+            continue;
+        }
+
+        // artifacts セクション外に出た
+        if (inArtifactsSection && line.trim() && currentIndent <= artifactsIndent && !line.match(/^\s*artifacts:/)) {
+            debugLog('[findArtifactInRange] left artifacts section at line', lineNum);
+            inArtifactsSection = false;
+        }
+
+        // アーティファクト定義の検出 (- name: xxx)
+        if (inArtifactsSection) {
+            debugLog('[findArtifactInRange] in artifacts section, checking line', lineNum, ':', line.trim());
+            const artifactMatch = line.match(/^\s*-\s*name:\s*([\w-]+)/);
+            debugLog('[findArtifactInRange] artifactMatch:', artifactMatch ? artifactMatch[1] : 'null', 'target:', artifactName);
+            if (artifactMatch && artifactMatch[1] === artifactName) {
+                debugLog('[findArtifactInRange] FOUND artifact at line', lineNum);
+                const nameStart = line.indexOf(artifactName);
+
+                // コメントを抽出
+                const comments = extractParameterDescription(lines, lineNum, range.start);
+
+                // path プロパティを探す
+                let path: string | undefined;
+                let pathAboveComment: string | undefined;
+                let pathInlineComment: string | undefined;
+                const artifactIndent = getIndent(line);
+
+                for (let j = lineNum + 1; j <= range.end; j++) {
+                    const nextLine = lines[j];
+                    const nextIndent = getIndent(nextLine);
+
+                    if (!nextLine.trim()) continue;
+                    if (nextIndent <= artifactIndent) break;
+
+                    const pathMatch = nextLine.match(/^\s*path:\s*(.+)/);
+                    if (pathMatch) {
+                        path = pathMatch[1].trim();
+                        // 行末コメントを分離
+                        const commentMatch = path.match(/^(.+?)\s*#\s*(.+)$/);
+                        if (commentMatch) {
+                            path = commentMatch[1].trim();
+                            pathInlineComment = commentMatch[2].trim();
+                        }
+                        // 引用符を除去
+                        if ((path.startsWith('"') && path.endsWith('"')) ||
+                            (path.startsWith("'") && path.endsWith("'"))) {
+                            path = path.slice(1, -1);
+                        }
+                        // path の上のコメントを取得
+                        const pathComments = extractValueComments(lines, j, lineNum + 1, pathInlineComment);
+                        pathAboveComment = pathComments.aboveComment;
+                        pathInlineComment = pathComments.inlineComment;
+                        break;
+                    }
+                }
+
+                return {
+                    name: artifactName,
+                    value: path,
+                    valueAboveComment: pathAboveComment,
+                    valueInlineComment: pathInlineComment,
+                    aboveComment: comments.aboveComment,
+                    inlineComment: comments.inlineComment,
+                    range: new vscode.Range(
+                        lineNum, nameStart,
+                        lineNum, nameStart + artifactName.length
                     ),
                     uri: document.uri
                 };

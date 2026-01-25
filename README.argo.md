@@ -132,15 +132,15 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 | 構文 | ジャンプ | ホバー | 対応モード | 備考 |
 |------|:------:|:-----:|:----------:|------|
 | `{{inputs.parameters.xxx}}` | ✅ | ✅ | テキスト | 入力パラメータ |
-| `{{inputs.artifacts.xxx}}` | ❌ | ❌ | - | 入力アーティファクト |
+| `{{inputs.artifacts.xxx}}` | ✅ | ✅ | テキスト | 入力アーティファクト |
 | `{{outputs.parameters.xxx}}` | ✅ | ✅ | テキスト | 出力パラメータ（同一テンプレート内） |
-| `{{outputs.artifacts.xxx}}` | ❌ | ❌ | - | 出力アーティファクト |
+| `{{outputs.artifacts.xxx}}` | ✅ | ✅ | テキスト | 出力アーティファクト |
 | `{{steps.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | テキスト | ステップの出力パラメータ |
-| `{{steps.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | - | ステップの出力アーティファクト |
-| `{{steps.xxx.outputs.result}}` | ❌ | ❌ | - | スクリプト結果 |
+| `{{steps.xxx.outputs.artifacts.yyy}}` | ✅ | ✅ | テキスト | ステップの出力アーティファクト |
+| `{{steps.xxx.outputs.result}}` | ✅ | ✅ | テキスト | スクリプト結果 |
 | `{{tasks.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | テキスト | タスクの出力パラメータ |
-| `{{tasks.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | - | タスクの出力アーティファクト |
-| `{{tasks.xxx.outputs.result}}` | ❌ | ❌ | - | スクリプト結果 |
+| `{{tasks.xxx.outputs.artifacts.yyy}}` | ✅ | ✅ | テキスト | タスクの出力アーティファクト |
+| `{{tasks.xxx.outputs.result}}` | ✅ | ✅ | テキスト | スクリプト結果 |
 | `{{workflow.parameters.xxx}}` | ❌ | ❌ | - | ワークフローパラメータ |
 | `{{workflow.name}}` | ❌ | ❌ | - | ワークフロー名 |
 | `{{workflow.uid}}` | ❌ | ❌ | - | ワークフローUID |

@@ -6,6 +6,7 @@ import {
     findTemplateReferenceAtPosition,
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate,
+    findArtifactDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
     findOutputArtifactDefinitionInTemplate,
@@ -74,22 +75,31 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
         // 2. パラメータ参照をチェック
         const paramRef = findParameterReferenceAtPosition(document, position);
         if (paramRef) {
+            let definition;
             if (paramRef.type === 'inputs.parameters') {
                 // {{inputs.parameters.xxx}}
-                const definition = findParameterDefinitionInTemplate(
+                definition = findParameterDefinitionInTemplate(
                     document, position, paramRef.parameterName
                 );
-                if (definition) {
-                    return new vscode.Location(definition.uri, definition.range);
-                }
-                return undefined;
-            } else if (paramRef.type === 'outputs.parameters') {
+            } else if (paramRef.type === 'inputs.artifacts') {
+                // {{inputs.artifacts.xxx}}
+                definition = findArtifactDefinitionInTemplate(
+                    document, position, paramRef.parameterName
+                );
+            }
+
+            // inputs.parameters と inputs.artifacts の場合、ここで結果を返す
+            if (definition) {
+                return new vscode.Location(definition.uri, definition.range);
+            }
+
+            if (paramRef.type === 'outputs.parameters') {
                 // {{outputs.parameters.xxx}}
-                const definition = findOutputParameterDefinitionInTemplate(
+                const outputDef = findOutputParameterDefinitionInTemplate(
                     document, position, paramRef.parameterName
                 );
-                if (definition) {
-                    return new vscode.Location(definition.uri, definition.range);
+                if (outputDef) {
+                    return new vscode.Location(outputDef.uri, outputDef.range);
                 }
                 return undefined;
             } else if (paramRef.type === 'outputs.artifacts') {

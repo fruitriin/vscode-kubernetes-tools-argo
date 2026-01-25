@@ -6,6 +6,7 @@ import {
     findTemplateReferenceAtPosition,
     findParameterReferenceAtPosition,
     findParameterDefinitionInTemplate,
+    findArtifactDefinitionInTemplate,
     findOutputParameterDefinitionInTemplate,
     findStepOutputParameterDefinition,
     findOutputArtifactDefinitionInTemplate,
@@ -83,6 +84,8 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         if (paramRef) {
             if (paramRef.type === 'inputs.parameters') {
                 return this.createInputParameterHover(document, position, paramRef);
+            } else if (paramRef.type === 'inputs.artifacts') {
+                return this.createInputArtifactHover(document, position, paramRef);
             } else if (paramRef.type === 'outputs.parameters') {
                 return this.createOutputParameterHover(document, position, paramRef);
             } else if (paramRef.type === 'outputs.artifacts') {
@@ -288,6 +291,68 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         } else {
             md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
             md.appendMarkdown(`Parameter not found in this template`);
+        }
+
+        return new vscode.Hover(md, paramRef.range);
+    }
+
+    /**
+     * 入力アーティファクト参照 ({{inputs.artifacts.xxx}}) のホバー内容を生成
+     */
+    private createInputArtifactHover(
+        document: vscode.TextDocument,
+        position: vscode.Position,
+        paramRef: ParameterReference
+    ): vscode.Hover {
+        const definition = findArtifactDefinitionInTemplate(
+            document, position, paramRef.parameterName
+        );
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Argo Input Artifact**\n\n`);
+
+        if (definition) {
+            const yamlLines: string[] = [];
+
+            // アーティファクトの上のコメント
+            if (definition.aboveComment) {
+                for (const line of definition.aboveComment.split('\n')) {
+                    yamlLines.push(`# ${line}`);
+                }
+            }
+
+            // アーティファクト名（行末コメント付き）
+            if (definition.inlineComment) {
+                yamlLines.push(`- name: ${paramRef.parameterName}  # ${definition.inlineComment}`);
+            } else {
+                yamlLines.push(`- name: ${paramRef.parameterName}`);
+            }
+
+            // path がある場合
+            if (definition.value !== undefined) {
+                if (definition.valueAboveComment) {
+                    for (const line of definition.valueAboveComment.split('\n')) {
+                        yamlLines.push(`  # ${line}`);
+                    }
+                }
+
+                const pathStr = definition.value.includes(' ')
+                    ? `"${definition.value}"`
+                    : definition.value;
+                if (definition.valueInlineComment) {
+                    yamlLines.push(`  path: ${pathStr}  # ${definition.valueInlineComment}`);
+                } else {
+                    yamlLines.push(`  path: ${pathStr}`);
+                }
+            }
+
+            md.appendCodeblock(yamlLines.join('\n'), 'yaml');
+
+            const lineNumber = definition.range.start.line + 1;
+            md.appendMarkdown(`\nDefined at line ${lineNumber} in this template`);
+        } else {
+            md.appendMarkdown(`\`${paramRef.parameterName}\`\n\n`);
+            md.appendMarkdown(`Artifact not found in this template`);
         }
 
         return new vscode.Hover(md, paramRef.range);

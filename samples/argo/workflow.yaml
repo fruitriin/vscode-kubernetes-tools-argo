@@ -274,11 +274,11 @@ spec:
         args: ["Data: {{inputs.parameters.data}}"]
 
 ---
-# outputs.artifacts テスト用ワークフロー
+# inputs.artifacts & outputs.artifacts テスト用ワークフロー
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
-  generateName: output-artifacts-test-
+  generateName: artifacts-test-
   namespace: argo
 spec:
   entrypoint: main
@@ -291,37 +291,45 @@ spec:
             template: consume-artifact
             arguments:
               artifacts:
-                - name: input
-                  from: "{{steps.generate.outputs.artifacts.result-file}}"
+                - name: input-file
+                  from: "{{steps.generate.outputs.artifacts.output-file}}"
 
-    # 出力アーティファクトを持つテンプレート
+    # アーティファクトを生成するテンプレート（outputs.artifacts）
     - name: generate-artifact
       outputs:
         artifacts:
           # 生成した結果ファイル
-          - name: result-file  # メイン出力アーティファクト
-            path: /tmp/result.txt
+          - name: output-file  # メイン出力アーティファクト
+            path: /tmp/output.txt
           - name: log-file
             path: /tmp/log.txt
       script:
         image: alpine:latest
         command: [sh]
         source: |
-          echo "Data" > /tmp/result.txt
+          echo "Generated content" > /tmp/output.txt
           echo "Log" > /tmp/log.txt
           # 自テンプレート内での参照
-          echo "Result artifact: {{outputs.artifacts.result-file}}"
+          echo "Output artifact: {{outputs.artifacts.output-file}}"
           echo "Log artifact: {{outputs.artifacts.log-file}}"
 
+    # 入力アーティファクトを使用するテンプレート（inputs.artifacts）
     - name: consume-artifact
       inputs:
         artifacts:
-          - name: input
-            path: /tmp/input
+          # 入力ファイル
+          - name: input-file  # 処理対象のファイル
+            # データファイルのパス
+            path: /tmp/input.txt  # コンテナ内のマウントパス
       container:
         image: alpine:latest
-        command: [cat]
-        args: [/tmp/input]
+        command: [sh, -c]
+        args:
+          # アーティファクト参照のテスト（定義へのジャンプ機能確認用）
+          # 注: 実際のArgoではパス (/tmp/input.txt) を直接使用します
+          - |
+            echo "Reading artifact at: {{inputs.artifacts.input-file}}"
+            cat /tmp/input.txt
 
 ---
 # outputs.result テスト用ワークフロー
@@ -383,7 +391,7 @@ spec:
             dependencies: [task-generate]
             arguments:
               artifacts:
-                - name: input
+                - name: input-file
                   from: "{{tasks.task-generate.outputs.artifacts.result-file}}"
           - name: task-script
             template: script-runner
@@ -408,12 +416,12 @@ spec:
     - name: consume-artifact
       inputs:
         artifacts:
-          - name: input
-            path: /tmp/input
+          - name: input-file
+            path: /tmp/input.txt
       container:
         image: alpine:latest
         command: [cat]
-        args: [/tmp/input]
+        args: [/tmp/input.txt]
 
     - name: script-runner
       script:
