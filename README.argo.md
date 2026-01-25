@@ -107,42 +107,54 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 
 ## 構文サポート状況
 
+### 動作モード
+
+この拡張機能は、ファイルの種類に応じて以下3つのパースモードを使用します：
+
+| モード | 説明 | 対象ファイル |
+|--------|------|------------|
+| **YAMLモード** | YAMLパーサーを使用した構造解析 | 通常のArgo Workflows YAMLファイル |
+| **Helmモード** | Helmテンプレート検出後、YAMLパーサーを使用 | Helmチャート内で`{{}}`構文を含まない部分 |
+| **テキストモード** | 正規表現ベースのテキスト解析 | Helmテンプレート（`{{}}`含む）、YAMLパース失敗時のフォールバック |
+
+**モード判定ロジ:** [argo-yaml-parser.ts:71-90](src/argo/argo-yaml-parser.ts#L71-L90), [argo-yaml-parser.ts:95-110](src/argo/argo-yaml-parser.ts#L95-L110)
+
 ### テンプレート参照
 
-| 構文 | ジャンプ | ホバー | 備考 |
-|------|:------:|:-----:|------|
-| `template: xxx` | ✅ | ✅ | ローカルテンプレート |
-| `templateRef.name` | ✅ | ✅ | WorkflowTemplate/ClusterWorkflowTemplate |
-| `templateRef.template` | ✅ | ✅ | 外部テンプレート内のテンプレート名 |
+| 構文 | ジャンプ | ホバー | 対応モード | 備考 |
+|------|:------:|:-----:|:----------:|------|
+| `template: xxx` | ✅ | ✅ | YAML / テキスト | ローカルテンプレート |
+| `templateRef.name` | ✅ | ✅ | YAML / テキスト | WorkflowTemplate/ClusterWorkflowTemplate |
+| `templateRef.template` | ✅ | ✅ | YAML / テキスト | 外部テンプレート内のテンプレート名 |
 
 ### パラメータ参照
 
-| 構文 | ジャンプ | ホバー | 備考 |
-|------|:------:|:-----:|------|
-| `{{inputs.parameters.xxx}}` | ✅ | ✅ | 入力パラメータ |
-| `{{inputs.artifacts.xxx}}` | ❌ | ❌ | 入力アーティファクト |
-| `{{outputs.parameters.xxx}}` | ✅ | ✅ | 出力パラメータ（同一テンプレート内） |
-| `{{outputs.artifacts.xxx}}` | ❌ | ❌ | 出力アーティファクト |
-| `{{steps.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | ステップの出力パラメータ |
-| `{{steps.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | ステップの出力アーティファクト |
-| `{{steps.xxx.outputs.result}}` | ❌ | ❌ | スクリプト結果 |
-| `{{tasks.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | タスクの出力パラメータ |
-| `{{tasks.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | タスクの出力アーティファクト |
-| `{{tasks.xxx.outputs.result}}` | ❌ | ❌ | スクリプト結果 |
-| `{{workflow.parameters.xxx}}` | ❌ | ❌ | ワークフローパラメータ |
-| `{{workflow.name}}` | ❌ | ❌ | ワークフロー名 |
-| `{{workflow.uid}}` | ❌ | ❌ | ワークフローUID |
-| `{{item}}` / `{{item.xxx}}` | ❌ | ❌ | withItems/withParam ループ変数 |
+| 構文 | ジャンプ | ホバー | 対応モード | 備考 |
+|------|:------:|:-----:|:----------:|------|
+| `{{inputs.parameters.xxx}}` | ✅ | ✅ | テキスト | 入力パラメータ |
+| `{{inputs.artifacts.xxx}}` | ❌ | ❌ | - | 入力アーティファクト |
+| `{{outputs.parameters.xxx}}` | ✅ | ✅ | テキスト | 出力パラメータ（同一テンプレート内） |
+| `{{outputs.artifacts.xxx}}` | ❌ | ❌ | - | 出力アーティファクト |
+| `{{steps.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | テキスト | ステップの出力パラメータ |
+| `{{steps.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | - | ステップの出力アーティファクト |
+| `{{steps.xxx.outputs.result}}` | ❌ | ❌ | - | スクリプト結果 |
+| `{{tasks.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | テキスト | タスクの出力パラメータ |
+| `{{tasks.xxx.outputs.artifacts.yyy}}` | ❌ | ❌ | - | タスクの出力アーティファクト |
+| `{{tasks.xxx.outputs.result}}` | ❌ | ❌ | - | スクリプト結果 |
+| `{{workflow.parameters.xxx}}` | ❌ | ❌ | - | ワークフローパラメータ |
+| `{{workflow.name}}` | ❌ | ❌ | - | ワークフロー名 |
+| `{{workflow.uid}}` | ❌ | ❌ | - | ワークフローUID |
+| `{{item}}` / `{{item.xxx}}` | ✅ | ✅ | テキスト | withItems/withParam ループ変数 |
 
 ### Helm テンプレート
 
-| 構文 | ジャンプ | ホバー | 備考 |
-|------|:------:|:-----:|------|
-| `{{ .Values.xxx }}` | ✅ | ✅ | values.yaml の値 |
-| `{{ include "xxx" . }}` | ✅ | ✅ | ヘルパー関数 |
-| `{{ template "xxx" . }}` | ✅ | ✅ | ヘルパー関数 |
-| `{{ .Release.xxx }}` | ❌ | ❌ | リリース情報 |
-| `{{ .Chart.xxx }}` | ❌ | ❌ | Chart.yaml の値 |
+| 構文 | ジャンプ | ホバー | 対応モード | 備考 |
+|------|:------:|:-----:|:----------:|------|
+| `{{ .Values.xxx }}` | ✅ | ✅ | テキスト | values.yaml の値 |
+| `{{ include "xxx" . }}` | ✅ | ✅ | テキスト | ヘルパー関数 |
+| `{{ template "xxx" . }}` | ✅ | ✅ | テキスト | ヘルパー関数 |
+| `{{ .Release.xxx }}` | ✅ | ✅ | テキスト | リリース情報（`.Release.Name`など） |
+| `{{ .Chart.xxx }}` | ❌ | ❌ | - | Chart.yaml の値 |
 
 ### その他
 
