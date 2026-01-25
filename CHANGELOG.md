@@ -1,5 +1,25 @@
 # Change Log
 
+## [1.3.29-argo.8]
+
+### Performance
+* **Fix: Chart検出ロジックのバグによりテスト実行が大幅に遅くなっていた問題を修正** - テスト実行時間が12秒から1秒に短縮（約12倍高速化）
+  * Helmチャートインデックスにキャッシング機構を実装
+  * ファイルパスベースの同期的Chart.yaml検索を追加
+  * 毎回3秒のタイムアウトを待機していた問題を解消
+
+### Documentation
+* Helm Template互換性ポリシーを明文化し、非互換構文は将来のlint機能で検出する方針を確立
+* 正規表現→YAMLパーサーリファクタリング計画（カテゴリA/B/C）を策定
+
+### Bug Fixes
+* Helmサンプルファイルのhelm template互換性を修正
+  * コメント内のHelm構文をHelmコメント形式に変更
+  * シングルクォートのinclude関数をダブルクォートに修正
+  * バッククォート構文のエスケープエラーを修正
+
+Contributors: 果物リン(FruitRiin), Claude Sonnet 4.5
+
 ## [1.3.29]
 
 * Dependabot PRs
