@@ -10,6 +10,12 @@ Helm テンプレート内の固有構文（`.Values.*`, `include/template/defin
 - `src/argo/helm-include-parser.ts`
 - `src/argo/helm-release-parser.ts`
 
+## 前提条件
+
+**Helm Template 互換性ポリシー**
+
+実装は、`helm template` コマンドでコンパイル可能な構文のみをサポートします。非互換な構文（コメント内のHelm構文、誤ったバッククォート、シングルクォートのincludeなど）は将来のlint機能で検出予定です。詳細は [src/argo/argo-yaml-parser.ts](../src/argo/argo-yaml-parser.ts) の冒頭コメントを参照してください。
+
 ## 置き換え不可能な理由
 
 ### 情報の喪失

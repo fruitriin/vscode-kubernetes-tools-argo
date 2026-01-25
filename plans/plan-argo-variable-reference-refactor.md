@@ -58,6 +58,12 @@
 4. 参照先の定義を検索（inputs/outputs セクション、steps/tasks 定義など）
 5. 定義位置を返す
 
+## 前提条件
+
+**Helm Template 互換性ポリシー**
+
+このリファクタリングは、`helm template` コマンドでコンパイル可能な構文のみをサポートします。非互換な構文（コメント内のHelm構文、誤ったバッククォート、シングルクォートのincludeなど）は将来のlint機能で検出予定です。詳細は [src/argo/argo-yaml-parser.ts](../src/argo/argo-yaml-parser.ts) の冒頭コメントを参照してください。
+
 ## 問題点と課題
 
 ### 現在の正規表現ベースアプローチの問題

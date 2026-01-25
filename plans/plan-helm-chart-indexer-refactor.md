@@ -26,6 +26,12 @@
 4. テンプレート定義（`- name: xxx`）を正規表現で抽出
 5. テンプレート定義をインデックスに登録
 
+## 前提条件
+
+**Helm Template 互換性ポリシー**
+
+このリファクタリングは、`helm template` コマンドでコンパイル可能な構文のみをサポートします。非互換な構文（コメント内のHelm構文、誤ったバッククォート、シングルクォートのincludeなど）は将来のlint機能で検出予定です。詳細は [src/argo/argo-yaml-parser.ts](../src/argo/argo-yaml-parser.ts) の冒頭コメントを参照してください。
+
 ## 問題点
 
 - helm template 出力は **すでに有効なYAML** であるため、YAMLパーサーで正確に解析可能
