@@ -3,18 +3,22 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { ArgoHoverProvider } from '../../../src/argo/argo-hover-provider';
 import { ArgoTemplateIndex } from '../../../src/argo/argo-template-index';
+import { ConfigMapIndexer } from '../../../src/argo/configmap-indexer';
 
 suite('ArgoHoverProvider Test Suite', () => {
     let hoverProvider: ArgoHoverProvider;
     let templateIndex: ArgoTemplateIndex;
+    let configMapIndexer: ConfigMapIndexer;
 
     setup(() => {
         templateIndex = new ArgoTemplateIndex();
-        hoverProvider = new ArgoHoverProvider(templateIndex);
+        configMapIndexer = new ConfigMapIndexer();
+        hoverProvider = new ArgoHoverProvider(templateIndex, configMapIndexer);
     });
 
     teardown(() => {
         templateIndex.dispose();
+        configMapIndexer.dispose();
     });
 
     suite('Direct template reference hover', () => {

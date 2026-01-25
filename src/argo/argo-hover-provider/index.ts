@@ -18,7 +18,8 @@ import {
     findTemplateReferenceAtPosition,
     findParameterReferenceAtPosition,
     findWorkflowVariableReferenceAtPosition,
-    findItemVariableReferenceAtPosition
+    findItemVariableReferenceAtPosition,
+    findConfigMapReferenceAtPosition
 } from '../argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition
@@ -30,6 +31,7 @@ import {
     findHelmReleaseReferenceAtPosition
 } from '../helm-release-parser';
 import { ArgoTemplateIndex } from '../argo-template-index';
+import { ConfigMapIndexer } from '../configmap-indexer';
 import { createDirectReferenceHover, createTemplateRefHover } from './template-hovers';
 import {
     createInputParameterHover,
@@ -43,12 +45,16 @@ import {
 } from './parameter-hovers';
 import { createWorkflowVariableHover } from './workflow-variable-hovers';
 import { createValuesHover, createIncludeHover, createReleaseHover } from './helm-hovers';
+import { createConfigMapHover } from './configmap-hovers';
 
 /**
  * Argo Workflow の template/templateRef に対するホバー情報を提供
  */
 export class ArgoHoverProvider implements vscode.HoverProvider {
-    constructor(private templateIndex: ArgoTemplateIndex) {}
+    constructor(
+        private templateIndex: ArgoTemplateIndex,
+        private configMapIndexer: ConfigMapIndexer
+    ) {}
 
     async provideHover(
         document: vscode.TextDocument,
@@ -94,6 +100,12 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         const itemRef = findItemVariableReferenceAtPosition(document, position);
         if (itemRef) {
             return createItemVariableHover(document, position, itemRef);
+        }
+
+        // 1.5. ConfigMap/Secret 参照をチェック
+        const configMapRef = findConfigMapReferenceAtPosition(document, position);
+        if (configMapRef) {
+            return await createConfigMapHover(configMapRef, this.configMapIndexer);
         }
 
         // 2. パラメータ参照をチェック

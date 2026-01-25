@@ -31,7 +31,7 @@ import {
     splitInlineComment,
     findContainingTemplateRange
 } from './utils';
-import { findTemplateRangeByName } from './template-features';
+import { findTemplateRangeByName, } from './template-features';
 import { findOutputParameterInRange, findOutputArtifactInRange } from './parameter-features';
 
 // ============================================================================

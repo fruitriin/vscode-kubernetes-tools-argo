@@ -55,6 +55,51 @@ arguments:
       value: "{{tasks.generate.outputs.parameters.result}}"  # ← タスクのテンプレートの outputs へジャンプ
 ```
 
+### ConfigMap/Secret参照ナビゲーション
+
+環境変数やボリュームマウントでのConfigMap/Secret参照をサポートしています。
+
+#### configMapKeyRef / secretKeyRef
+```yaml
+env:
+  - name: DATABASE_URL
+    valueFrom:
+      configMapKeyRef:
+        name: app-config      # ← ConfigMap定義へジャンプ
+        key: database-url     # ← data.database-url へジャンプ
+  - name: DB_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: app-secrets     # ← Secret定義へジャンプ
+        key: db-password      # ← data.db-password へジャンプ（値はマスク表示）
+```
+
+#### envFrom
+```yaml
+envFrom:
+  - configMapRef:
+      name: app-config        # ← ConfigMap定義へジャンプ
+  - secretRef:
+      name: app-secrets       # ← Secret定義へジャンプ
+```
+
+#### volumes
+```yaml
+volumes:
+  - name: config
+    configMap:
+      name: app-config        # ← ConfigMap定義へジャンプ
+      items:
+        - key: config.yaml    # ← data.config.yaml へジャンプ
+          path: app.yaml
+  - name: secrets
+    secret:
+      secretName: app-secrets # ← Secret定義へジャンプ
+      items:
+        - key: db-password    # ← data.db-password へジャンプ
+          path: password.txt
+```
+
 ### Helm テンプレートサポート
 
 Helm チャート形式の Argo Workflows もサポートしています。
@@ -104,6 +149,8 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 
 - 外部ファイル（別の WorkflowTemplate など）へのジャンプは同一ワークスペース内に限る
 - Helm テンプレートの `{{...}}` 内の Argo 構文は部分的にサポート
+- ConfigMap/Secret の参照は同一ワークスペース内のYAMLファイルのみ対象（クラスタ内リソースは未対応）
+- ConfigMap/Secret 名が Helm 構文（`{{ .Values.* }}`）の場合は動的解決不可
 
 ## 構文サポート状況
 
@@ -158,6 +205,21 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 | `{{workflow.annotations.xxx}}` | ❌ | ✅ | 📝 | アノテーション値 |
 | `{{workflow.labels.xxx}}` | ❌ | ✅ | 📝 | ラベル値 |
 | `{{item}}` / `{{item.xxx}}` | ✅ | ✅ | 📝 | withItems/withParam ループ変数 |
+
+### ConfigMap/Secret参照
+
+| 構文 | ジャンプ | ホバー | 対応モード | 備考 |
+|------|:------:|:-----:|:----------:|------|
+| `env[].valueFrom.configMapKeyRef.name` | ✅ | ✅ | ⭐📝 | ConfigMapリソース名 |
+| `env[].valueFrom.configMapKeyRef.key` | ✅ | ✅ | ⭐📝 | ConfigMap内のdataキー |
+| `env[].valueFrom.secretKeyRef.name` | ✅ | ✅ | ⭐📝 | Secretリソース名 |
+| `env[].valueFrom.secretKeyRef.key` | ✅ | ✅ | ⭐📝 | Secret内のdataキー（値はマスク表示） |
+| `envFrom[].configMapRef.name` | ✅ | ✅ | ⭐📝 | envFromでのConfigMap参照 |
+| `envFrom[].secretRef.name` | ✅ | ✅ | ⭐📝 | envFromでのSecret参照 |
+| `volumes[].configMap.name` | ✅ | ✅ | ⭐📝 | ボリュームマウントのConfigMap |
+| `volumes[].configMap.items[].key` | ✅ | ✅ | ⭐📝 | マウントするConfigMapキー |
+| `volumes[].secret.secretName` | ✅ | ✅ | ⭐📝 | ボリュームマウントのSecret |
+| `volumes[].secret.items[].key` | ✅ | ✅ | ⭐📝 | マウントするSecretキー（値はマスク表示） |
 
 ### Helm テンプレート
 

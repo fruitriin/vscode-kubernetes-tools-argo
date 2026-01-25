@@ -370,3 +370,55 @@ export interface WorkflowAnnotationDefinition {
     /** ファイルURI */
     uri: vscode.Uri;
 }
+
+/**
+ * ConfigMap/Secret 参照の情報
+ */
+export interface ConfigMapReference {
+    /** 参照タイプ */
+    type: 'configMapKeyRef' | 'secretKeyRef' | 'configMapRef' | 'secretRef' | 'volumeConfigMap' | 'volumeSecret';
+    /** 参照しているのは名前かキーか */
+    referenceType: 'name' | 'key';
+    /** リソース名 (keyの場合は同じブロックから抽出) */
+    resourceName?: string;
+    /** キー名 (keyの場合のみ) */
+    keyName?: string;
+    /** リソース種類 */
+    kind: 'ConfigMap' | 'Secret';
+    /** 参照の位置 */
+    range: vscode.Range;
+}
+
+/**
+ * ConfigMap/Secret 定義の情報
+ */
+export interface ConfigMapDefinition {
+    /** リソース名 (metadata.name) */
+    name: string;
+    /** リソース種類 */
+    kind: 'ConfigMap' | 'Secret';
+    /** ファイルURI */
+    uri: vscode.Uri;
+    /** metadata.name の位置 */
+    nameRange: vscode.Range;
+    /** data内のキー一覧 */
+    keys: string[];
+}
+
+/**
+ * ConfigMap/Secret のキー定義の情報
+ */
+export interface KeyDefinition {
+    /** キー名 */
+    keyName: string;
+    /** 値 (Secretの場合はマスクする) */
+    value: string;
+    /** ファイルURI */
+    uri: vscode.Uri;
+    /** キー定義の位置 */
+    range: vscode.Range;
+    /** 上のコメント */
+    aboveComment?: string;
+    /** 行末コメント */
+    inlineComment?: string;
+}

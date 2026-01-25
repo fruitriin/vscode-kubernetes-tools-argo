@@ -30,7 +30,9 @@ import {
     findOutputArtifactDefinitionInTemplate,
     findItemVariableReferenceAtPosition,
     findItemSourceDefinition,
-    findOutputParameterDefinitionInTemplate
+    findOutputParameterDefinitionInTemplate,
+    findConfigMapReferenceAtPosition,
+    findConfigMapKeyDefinition
 } from './argo-yaml-parser';
 import {
     findHelmValuesReferenceAtPosition,
@@ -43,13 +45,17 @@ import {
     findDefineDefinition
 } from './helm-include-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
+import { ConfigMapIndexer } from './configmap-indexer';
 import { HelmValuesReference, HelmIncludeReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対する Go to Definition を提供
  */
 export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
-    constructor(private templateIndex: ArgoTemplateIndex) {}
+    constructor(
+        private templateIndex: ArgoTemplateIndex,
+        private configMapIndexer: ConfigMapIndexer
+    ) {}
 
     async provideDefinition(
         document: vscode.TextDocument,
@@ -122,6 +128,35 @@ export class ArgoDefinitionProvider implements vscode.DefinitionProvider {
             const definition = findItemSourceDefinition(document, position);
             if (definition) {
                 return new vscode.Location(definition.uri, definition.range);
+            }
+            return undefined;
+        }
+
+        // 1.5. ConfigMap/Secret 参照をチェック
+        const configMapRef = findConfigMapReferenceAtPosition(document, position);
+        if (configMapRef) {
+            if (configMapRef.referenceType === 'name') {
+                // リソース名からリソース定義へジャンプ
+                const definition = await this.configMapIndexer.findConfigMap(
+                    configMapRef.resourceName!,
+                    configMapRef.kind
+                );
+                if (definition) {
+                    return new vscode.Location(definition.uri, definition.nameRange);
+                }
+            } else if (configMapRef.referenceType === 'key' && configMapRef.resourceName) {
+                // キー名からデータ定義へジャンプ
+                const configMapDef = await this.configMapIndexer.findConfigMap(
+                    configMapRef.resourceName,
+                    configMapRef.kind
+                );
+                if (configMapDef) {
+                    const doc = await vscode.workspace.openTextDocument(configMapDef.uri);
+                    const keyDef = findConfigMapKeyDefinition(doc, configMapRef.keyName!);
+                    if (keyDef) {
+                        return new vscode.Location(keyDef.uri, keyDef.range);
+                    }
+                }
             }
             return undefined;
         }

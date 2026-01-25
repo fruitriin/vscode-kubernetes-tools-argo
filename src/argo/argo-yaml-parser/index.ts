@@ -30,3 +30,6 @@ export * from './parameter-features';
 
 // Workflow関連機能
 export * from './workflow-features';
+
+// ConfigMap/Secret関連機能
+export * from './configmap-features';
