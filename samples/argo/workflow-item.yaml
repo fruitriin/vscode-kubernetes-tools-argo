@@ -1,4 +1,28 @@
-# item 変数のテスト用ワークフロー
+# ============================================================================
+# item変数 - withItems/withParamによるループ処理
+# ============================================================================
+#
+# 【テスト目的】
+# - item変数のホバー表示
+# - item.propertyの参照解決
+# - withItemsソース定義へのジャンプ機能
+# - withParamソース定義へのジャンプ機能
+# - スカラー値、オブジェクト、数値の各パターン
+#
+# 【動作確認方法】
+# 1. F5でExtension Development Hostを起動
+# 2. このファイルを開く
+# 3. {{item}} (60行目) にカーソルを置いてホバー
+# 4. {{item.name}} (79行目) の "name" にカーソルを置いてF12
+# 5. withItems: (63行目) にカーソルを置いてホバー
+#
+# 【期待動作】
+# ✅ 60行目: ホバーで "現在のループアイテム（文字列）" などの説明が表示される
+# ✅ 79行目: 82行目のwithItemsオブジェクト定義（{ name: "item-a", ... }）にジャンプ
+# ✅ 63行目: ホバーでwithItemsの値リストが表示される
+# ✅ item, item.name, item.countなど各パターンで適切な情報が表示される
+# ============================================================================
+
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
@@ -9,20 +33,29 @@ spec:
   templates:
     - name: main
       steps:
-        # withItems - スカラー値
+        # ---------------------------------------------------------------------
+        # 【確認ポイント】withItems - スカラー値（文字列）
+        # 操作: {{item}} にカーソルを置いてホバー
+        # 期待: "現在のループアイテム（文字列）" の説明が表示される
+        # ---------------------------------------------------------------------
         - - name: process-strings
             template: echo-item
             arguments:
               parameters:
                 - name: message
                   value: "{{item}}"
-            # 処理対象の文字列リスト
             withItems:
               - "apple"
               - "banana"
               - "cherry"
 
-        # withItems - オブジェクト値
+        # ---------------------------------------------------------------------
+        # 【確認ポイント】withItems - オブジェクト値
+        # 操作: {{item.name}} の "name" にカーソルを置いてF12
+        # 期待: 82行目のwithItemsオブジェクト定義にジャンプ
+        # 操作: {{item.count}} の "count" にカーソルを置いてF12
+        # 期待: 82行目のwithItemsオブジェクト定義にジャンプ
+        # ---------------------------------------------------------------------
         - - name: process-objects
             template: echo-props
             arguments:
@@ -36,7 +69,9 @@ spec:
               - { name: "item-b", count: 2 }
               - { name: "item-c", count: 3 }
 
-        # withItems - 数値
+        # ---------------------------------------------------------------------
+        # 【確認ポイント】withItems - 数値
+        # ---------------------------------------------------------------------
         - - name: process-numbers
             template: echo-item
             arguments:
@@ -48,7 +83,6 @@ spec:
               - 20
               - 30
 
-    # シンプルな echo テンプレート
     - name: echo-item
       inputs:
         parameters:
@@ -58,7 +92,6 @@ spec:
         command: [echo]
         args: ["{{inputs.parameters.message}}"]
 
-    # プロパティを表示するテンプレート
     - name: echo-props
       inputs:
         parameters:
@@ -73,7 +106,9 @@ spec:
             echo "Count: {{inputs.parameters.count}}"
 
 ---
-# withParam のテスト用ワークフロー
+# ============================================================================
+# withParam - パラメータから配列を取得
+# ============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
@@ -88,17 +123,22 @@ spec:
   templates:
     - name: main
       steps:
-        # withParam - パラメータから配列を取得
+        # ---------------------------------------------------------------------
+        # 【確認ポイント】withParam - ワークフローパラメータから取得
+        # 操作: withParam: の行にカーソルを置いてF12
+        # 期待: 113行目の "- name: items-json" にジャンプ
+        # ---------------------------------------------------------------------
         - - name: process-from-param
             template: echo-item
             arguments:
               parameters:
                 - name: message
                   value: "Color: {{item}}"
-            # ワークフローパラメータから取得
             withParam: "{{workflow.parameters.items-json}}"
 
-        # withParam - ステップ出力から配列を取得
+        # ---------------------------------------------------------------------
+        # 【確認ポイント】withParam - ステップ出力から取得
+        # ---------------------------------------------------------------------
         - - name: generate-list
             template: generate-items
 
@@ -108,6 +148,8 @@ spec:
               parameters:
                 - name: message
                   value: "Generated: {{item}}"
+            # 操作: withParam: の行にカーソルを置いてF12
+            # 期待: 159行目の "- name: items" にジャンプ
             withParam: "{{steps.generate-list.outputs.parameters.items}}"
 
     - name: echo-item
@@ -132,7 +174,9 @@ spec:
           echo '["one", "two", "three"]' > /tmp/items.json
 
 ---
-# DAG での item 変数テスト
+# ============================================================================
+# DAGでのitem変数
+# ============================================================================
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
@@ -144,7 +188,9 @@ spec:
     - name: dag-main
       dag:
         tasks:
-          # DAG task での withItems
+          # ---------------------------------------------------------------------
+          # 【確認ポイント】DAG taskでのwithItems - スカラー値
+          # ---------------------------------------------------------------------
           - name: parallel-process
             template: echo-item
             arguments:
@@ -156,7 +202,9 @@ spec:
               - "task-b"
               - "task-c"
 
-          # オブジェクト形式の withItems
+          # ---------------------------------------------------------------------
+          # 【確認ポイント】DAG taskでのwithItems - オブジェクト
+          # ---------------------------------------------------------------------
           - name: parallel-objects
             template: echo-props
             dependencies: [parallel-process]
