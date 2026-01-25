@@ -4,7 +4,24 @@
 
 echo "Checking for conflicting processes..."
 
-# Check for webpack watch processes
+# Check for npm run watch processes (parent npm process)
+NPM_WATCH_PIDS=$(pgrep -f "npm.*watch" 2>/dev/null)
+if [ -n "$NPM_WATCH_PIDS" ]; then
+    echo "Found npm watch process(es): $NPM_WATCH_PIDS"
+    echo "Killing npm watch processes and their children..."
+    # Kill the npm process tree
+    for pid in $NPM_WATCH_PIDS; do
+        # Kill child processes first
+        pkill -P $pid 2>/dev/null
+        # Then kill the parent npm process
+        kill $pid 2>/dev/null
+    done
+    sleep 1
+else
+    echo "No npm watch processes found"
+fi
+
+# Check for webpack watch processes (in case they're orphaned)
 WEBPACK_PIDS=$(pgrep -f "webpack.*--watch" 2>/dev/null)
 if [ -n "$WEBPACK_PIDS" ]; then
     echo "Found webpack watch process(es): $WEBPACK_PIDS"

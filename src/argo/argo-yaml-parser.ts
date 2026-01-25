@@ -14,9 +14,14 @@
 import * as vscode from 'vscode';
 import * as yl from '../yaml-support/yaml-locator';
 import { TemplateDefinition, TemplateReference, ArgoWorkflowKind, ParameterReference, ParameterDefinition, ArtifactDefinition, ScriptResultDefinition, ItemVariableReference, ItemSourceDefinition, ItemValue, WorkflowVariableReference, WorkflowParameterDefinition } from './argo-types';
+import * as path from 'path';
+import * as fs from 'fs';
 
 /** デバッグログを有効にするフラグ（開発時のみ true に設定） */
 const DEBUG_ARGO_PARSER = false;
+
+/** ファイルパスごとのChart.yaml存在チェック結果をキャッシュ */
+const chartYamlCache = new Map<string, boolean>();
 
 /** デバッグログ出力（DEBUG_ARGO_PARSER が true の場合のみ出力） */
 function debugLog(message: string, ...args: unknown[]): void {
@@ -75,30 +80,92 @@ function isArgoWorkflowNode(node: yl.YamlNode): boolean {
 }
 
 /**
+ * ファイルの親ディレクトリ階層に Chart.yaml または Chart.yml が存在するかチェック
+ * @param filePath 対象ファイルのパス
+ * @returns Chart.yaml/Chart.yml が見つかった場合は true
+ */
+function hasChartYaml(filePath: string): boolean {
+    // キャッシュチェック
+    if (chartYamlCache.has(filePath)) {
+        return chartYamlCache.get(filePath)!;
+    }
+
+    let currentDir = path.dirname(filePath);
+    const rootDir = path.parse(currentDir).root;
+
+    // ルートディレクトリに到達するまで親ディレクトリを遡る
+    while (currentDir !== rootDir) {
+        const chartYamlPath = path.join(currentDir, 'Chart.yaml');
+        const chartYmlPath = path.join(currentDir, 'Chart.yml');
+
+        if (fs.existsSync(chartYamlPath) || fs.existsSync(chartYmlPath)) {
+            chartYamlCache.set(filePath, true);
+            return true;
+        }
+
+        const parentDir = path.dirname(currentDir);
+        if (parentDir === currentDir) {
+            break; // 無限ループ防止
+        }
+        currentDir = parentDir;
+    }
+
+    chartYamlCache.set(filePath, false);
+    return false;
+}
+
+/**
+ * Chart.yaml存在チェックのキャッシュをクリア
+ * ファイルシステムの変更時やワークスペース変更時に呼び出す
+ */
+export function clearChartYamlCache(): void {
+    chartYamlCache.clear();
+}
+
+/**
+ * ドキュメントがYAML形式かどうかを判定
+ * @param document VSCodeドキュメント
+ * @returns YAML形式の場合は true
+ */
+function isYamlDocument(document: vscode.TextDocument): boolean {
+    const languageId = document.languageId;
+    return languageId === 'yaml' || languageId === 'yml' || languageId === 'helm';
+}
+
+/**
  * ドキュメントが Helm テンプレートかどうかを判定
- * 検出方法:
- * 1. languageId が 'helm'
- * 2. ファイルパスに '/templates/' を含む（Helm チャート構造）
- * 3. コンテンツに Helm 構文 '{{' を含む
+ *
+ * 判定基準:
+ * 1. languageId が 'helm' → Helm モード
+ * 2. /templates/ 内のファイルで、Chart.yaml が存在し、YAML形式 → Helm モード
+ * 3. それ以外 → Argo モードまたは拡張対象外
+ *
+ * @param document VSCodeドキュメント
+ * @returns Helm テンプレートの場合は true
  */
 export function isHelmTemplate(document: vscode.TextDocument): boolean {
     const filePath = document.uri.fsPath;
     const languageId = document.languageId;
 
-    // languageId での判定
+    // 1. languageId が 'helm' の場合は即座に true
     if (languageId === 'helm') {
         return true;
     }
 
-    // ファイルパスでの判定（Helm チャートの templates ディレクトリ）
-    if (filePath.includes('/templates/') || filePath.includes('\\templates\\')) {
-        // templates ディレクトリ内で、かつ Helm 構文を含むファイル
-        const text = document.getText();
-        if (text.includes('{{')) {
-            return true;
-        }
+    // 2. YAML形式でない場合は false（拡張対象外）
+    if (!isYamlDocument(document)) {
+        return false;
     }
 
+    // 3. /templates/ ディレクトリ内のファイルかチェック
+    const isInTemplatesDir = filePath.includes('/templates/') || filePath.includes('\\templates\\');
+
+    if (isInTemplatesDir) {
+        // /templates/ 内の場合、Chart.yaml の存在をチェック
+        return hasChartYaml(filePath);
+    }
+
+    // 4. /templates/ 外のYAMLファイルは Helm ではない（Argo モード）
     return false;
 }
 
