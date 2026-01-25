@@ -141,9 +141,22 @@ code --install-extension vscode-kubernetes-tools-argo-*.vsix
 | `{{tasks.xxx.outputs.parameters.yyy}}` | ✅ | ✅ | テキスト | タスクの出力パラメータ |
 | `{{tasks.xxx.outputs.artifacts.yyy}}` | ✅ | ✅ | テキスト | タスクの出力アーティファクト |
 | `{{tasks.xxx.outputs.result}}` | ✅ | ✅ | テキスト | スクリプト結果 |
-| `{{workflow.parameters.xxx}}` | ❌ | ❌ | - | ワークフローパラメータ |
-| `{{workflow.name}}` | ❌ | ❌ | - | ワークフロー名 |
-| `{{workflow.uid}}` | ❌ | ❌ | - | ワークフローUID |
+| `{{workflow.parameters.xxx}}` | ✅ | ✅ | テキスト | ワークフローパラメータ（spec.arguments.parameters） |
+| `{{workflow.outputs.parameters.xxx}}` | ❌ | ✅ | テキスト | ワークフロー出力パラメータ |
+| `{{workflow.outputs.artifacts.xxx}}` | ❌ | ✅ | テキスト | ワークフロー出力アーティファクト |
+| `{{workflow.name}}` | ❌ | ✅ | テキスト | ワークフロー名 |
+| `{{workflow.namespace}}` | ❌ | ✅ | テキスト | ワークフロー名前空間 |
+| `{{workflow.uid}}` | ❌ | ✅ | テキスト | ワークフローUID |
+| `{{workflow.serviceAccountName}}` | ❌ | ✅ | テキスト | サービスアカウント名 |
+| `{{workflow.creationTimestamp}}` | ❌ | ✅ | テキスト | 作成タイムスタンプ |
+| `{{workflow.creationTimestamp.xxx}}` | ❌ | ✅ | テキスト | タイムスタンプフォーマット（strftime） |
+| `{{workflow.duration}}` | ❌ | ✅ | テキスト | 実行時間（秒） |
+| `{{workflow.priority}}` | ❌ | ✅ | テキスト | 優先度 |
+| `{{workflow.status}}` | ❌ | ✅ | テキスト | ステータス（exit handlerのみ） |
+| `{{workflow.mainEntrypoint}}` | ❌ | ✅ | テキスト | メインエントリポイント名 |
+| `{{workflow.scheduledTime}}` | ❌ | ✅ | テキスト | スケジュール実行時刻（CronWorkflow） |
+| `{{workflow.annotations.xxx}}` | ❌ | ✅ | テキスト | アノテーション値 |
+| `{{workflow.labels.xxx}}` | ❌ | ✅ | テキスト | ラベル値 |
 | `{{item}}` / `{{item.xxx}}` | ✅ | ✅ | テキスト | withItems/withParam ループ変数 |
 
 ### Helm テンプレート
