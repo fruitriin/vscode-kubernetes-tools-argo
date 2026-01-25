@@ -1,22 +1,24 @@
-# ============================================================================
-# Helm専用機能 - include/template参照、.Release変数
-# ============================================================================
-#
-# 【テスト目的】
-# - {{ include "xxx" . }} の "xxx" 部分へのジャンプ機能
-# - {{ template "xxx" . }} の "xxx" 部分へのジャンプ機能
-# - .Release.* 変数のホバー表示
-#
-# 【動作確認方法】
-# 1. F5でExtension Development Hostを起動
-# 2. このファイルを開く
-# 3. {{ include "argo-workflow-sample.labels" . }} の "argo-workflow-sample.labels" にカーソルを置いてF12
-# 4. {{ .Release.Name }} にカーソルを置いてホバー
-#
-# 【期待動作】
-# ✅ "argo-workflow-sample.labels" → _helpers.tpl の define定義にジャンプ
-# ✅ .Release.Name → ホバーで "リリース名" の説明が表示される
-# ============================================================================
+{{/*
+============================================================================
+Helm専用機能 - include/template参照、.Release変数
+============================================================================
+
+【テスト目的】
+- include "xxx" の "xxx" 部分へのジャンプ機能
+- template "xxx" の "xxx" 部分へのジャンプ機能
+- .Release.* 変数のホバー表示
+
+【動作確認方法】
+1. F5でExtension Development Hostを起動
+2. このファイルを開く
+3. include "argo-workflow-sample.labels" の "argo-workflow-sample.labels" にカーソルを置いてF12
+4. .Release.Name にカーソルを置いてホバー
+
+【期待動作】
+✅ "argo-workflow-sample.labels" → _helpers.tpl の define定義にジャンプ
+✅ .Release.Name → ホバーで "リリース名" の説明が表示される
+============================================================================
+*/}}
 
 apiVersion: v1
 kind: ConfigMap
@@ -43,7 +45,7 @@ data:
   # 操作: 'argo-workflow-sample.fullname' にカーソルを置いてF12
   # 期待: _helpers.tpl の define "argo-workflow-sample.fullname" にジャンプ
   # ---------------------------------------------------------------------------
-  fullname: {{ include 'argo-workflow-sample.fullname' . }}
+  fullname: {{ include "argo-workflow-sample.fullname" . }}
 
   # ---------------------------------------------------------------------------
   # 【確認ポイント】template 関数

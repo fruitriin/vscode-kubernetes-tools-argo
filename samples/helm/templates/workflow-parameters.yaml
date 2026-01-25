@@ -1,25 +1,25 @@
 {{- if .Values.workflow.enabled }}
-# ============================================================================
-# inputs/outputs.parameters - パラメータの受け渡し（Helm版）
-# ============================================================================
-#
-# 【テスト目的】
-# - inputs.parametersの定義へのジャンプ機能
-# - outputs.parametersの定義へのジャンプ機能
-# - Helm変数とArgo変数の混在
-# - Argoパラメータのエスケープ
-#
-# 【動作確認方法】
-# 1. F5でExtension Development Hostを起動
-# 2. このファイルを開く
-# 3. {{`{{inputs.parameters.message}}`}} の "message" にカーソルを置いてF12
-# 4. {{`{{outputs.parameters.result}}`}} の "result" にカーソルを置いてF12
-#
-# 【期待動作】
-# ✅ inputs.parameters.message → inputs.parameters定義にジャンプ
-# ✅ outputs.parameters.result → outputs.parameters定義にジャンプ
-# ============================================================================
+{{/*
+============================================================================
+inputs/outputs.parameters - パラメータの受け渡し（Helm版）
+============================================================================
 
+【テスト目的】
+- inputs.parametersの定義へのジャンプ機能
+- outputs.parametersの定義へのジャンプ機能
+- Helm変数とArgo変数の混在
+
+【動作確認方法】
+1. F5でExtension Development Hostを起動
+2. このファイルを開く
+3. inputs.parameters.data の "data" にカーソルを置いてF12
+4. outputs.parameters.result の "result" にカーソルを置いてF12
+
+【期待動作】
+✅ inputs.parameters.data → inputs.parameters定義にジャンプ
+✅ outputs.parameters.result → outputs.parameters定義にジャンプ
+============================================================================
+*/}}
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
 metadata:
@@ -38,7 +38,7 @@ spec:
             arguments:
               parameters:
                 - name: data
-                  value: "{{`{{steps.generate.outputs.parameters.result}}`}}"
+                  value: {{ print `"` `{{steps.generate.outputs.parameters.result}}` `"` }}
 
     - name: generate-output
       outputs:
@@ -51,7 +51,6 @@ spec:
         command: [sh]
         source: |
           echo "42" > /tmp/result.txt
-          echo "Result: {{`{{outputs.parameters.result}}`}}"
 
     - name: consume-output
       inputs:
@@ -62,5 +61,6 @@ spec:
         image: {{ .Values.workflow.image.repository }}:{{ .Values.workflow.image.tag }}
         command: [sh, -c]
         args:
-          - echo "Data: {{`{{inputs.parameters.data}}`}}"
+          - |
+            echo "Data: {{ print `{{inputs.parameters.data}}` }}"
 {{- end }}

@@ -1,21 +1,23 @@
 {{- if .Values.workflow.enabled }}
-# ============================================================================
-# outputs.result - スクリプト実行結果の取得（Helm版）
-# ============================================================================
-#
-# 【テスト目的】
-# - outputs.resultの参照解決（script/scriptorテンプレート）
-# - steps.outputs.resultの参照
-# - Argoスクリプト変数のエスケープ
-#
-# 【動作確認方法】
-# 1. F5でExtension Development Hostを起動
-# 2. このファイルを開く
-# 3. {{`{{steps.run-script.outputs.result}}`}} の "result" にカーソルを置いてF12
-#
-# 【期待動作】
-# ✅ steps.run-script.outputs.result → script-runnerテンプレートにジャンプ
-# ============================================================================
+{{/*
+============================================================================
+outputs.result - スクリプト実行結果の取得（Helm版）
+============================================================================
+
+【テスト目的】
+- outputs.resultの参照解決（script/scriptorテンプレート）
+- steps.outputs.resultの参照
+- Argoスクリプト変数のエスケープ
+
+【動作確認方法】
+1. F5でExtension Development Hostを起動
+2. このファイルを開く
+3. steps.run-script.outputs.result の "result" にカーソルを置いてF12
+
+【期待動作】
+✅ steps.run-script.outputs.result → script-runnerテンプレートにジャンプ
+============================================================================
+*/}}
 
 apiVersion: argoproj.io/v1alpha1
 kind: Workflow
