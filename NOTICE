@@ -1,0 +1,17 @@
+vscode-kubernetes-tools-argo
+Copyright 2026 果物リン(FruitRiin)
+
+This product is a fork of and includes software developed by the
+vscode-kubernetes-tools project:
+  https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools
+
+Copyright (c) Microsoft Corporation and contributors
+Licensed under the Apache License 2.0
+
+Modifications:
+- Added Argo Workflows language support (template navigation, hover, completion)
+- Added Helm template support for Argo Workflows
+- Added variable reference support (inputs/outputs/workflow parameters)
+- Added workflow variable support (workflow.*, item, tasks.*, steps.*)
+
+For a complete list of changes, see README.argo.md

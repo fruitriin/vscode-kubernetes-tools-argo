@@ -1,3 +1,16 @@
+/**
+ * Argo Workflows Support Extension
+ *
+ * This file is part of vscode-kubernetes-tools-argo, a fork of:
+ * https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools
+ *
+ * Original work Copyright (c) Microsoft Corporation and contributors
+ * Modified work Copyright (c) 2026 果物リン(FruitRiin)
+ *
+ * Licensed under the Apache License, Version 2.0
+ * See LICENSE file in the project root for full license information.
+ */
+
 import * as vscode from 'vscode';
 import { TemplateDefinition, ArgoWorkflowKind, IndexedWorkflowTemplate } from './argo-types';
 import { isArgoWorkflowDocument, findTemplateDefinitions } from './argo-yaml-parser';

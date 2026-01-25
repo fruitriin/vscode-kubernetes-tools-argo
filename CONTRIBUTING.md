@@ -52,6 +52,37 @@ To implement a provider for the 'Create Cluster' and/or 'Add Existing Cluster' c
 
 For an example of this, see the `components/clusterprovider/azure` directory.  If you have any questions or run into any problems, please post an issue - we'll be very happy to help.
 
-##Extension Recommendation
+## Extension Recommendation
 
 The [recommended-tags.json](./recommendation/recommended-tags.json) format is key is [CRD](https://kubernetes.io/docs/concepts/extend-kubernetes/api-extension/custom-resources/) name, the value is array of `Tags` on the Marketplace.
+
+## Contributing to the Argo Fork
+
+### Upstream Synchronization
+
+This fork is based on vscode-kubernetes-tools. When contributing:
+
+1. **Argo-specific features**: Submit PRs to this fork
+2. **Core Kubernetes features**: Consider contributing to [upstream](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools)
+
+### License
+
+All contributions must comply with Apache License 2.0.
+See [LICENSE](LICENSE) for details.
+
+### Argo-Specific Development
+
+Argo Workflows language support is implemented in the `src/argo/` directory:
+
+- **argo-definition-provider.ts**: "Go to Definition" functionality
+- **argo-hover-provider.ts**: Hover information provider
+- **argo-template-index.ts**: WorkflowTemplate/ClusterWorkflowTemplate indexing
+- **argo-yaml-parser.ts**: YAML parsing and reference resolution
+- **helm-*.ts**: Helm template integration
+
+When adding new features:
+
+1. Add comprehensive test cases
+2. Update sample files in `samples/argo/` and `samples/helm/`
+3. Document features in [README.argo.md](README.argo.md)
+4. Update [CHANGELOG.argo.md](CHANGELOG.argo.md)

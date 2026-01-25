@@ -1,10 +1,17 @@
-# Visual Studio Code Kubernetes Tools
+# vscode-kubernetes-tools-argo
 
 ![Kubernetes Extension for Visual Studio Code logo](images/k8s-ext-logo/kefvsc-horizontal-colour.png)
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/10056/badge)](https://www.bestpractices.dev/projects/10056)
 [![CodeQL Advanced](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools/actions/workflows/codeql.yml/badge.svg)](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools/actions/workflows/codeql.yml)
 [![Development build](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools/actions/workflows/build-dev.yml/badge.svg)](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools/actions/workflows/build-dev.yml)
+
+This is a fork of [vscode-kubernetes-tools](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools)
+with added support for Argo Workflows.
+
+**Original Project**: [vscode-kubernetes-tools](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools)
+**License**: Apache License 2.0
+**Modifications**: Argo Workflows language support
 
 The extension for developers building applications to run in Kubernetes clusters
 and for DevOps staff troubleshooting Kubernetes applications.
@@ -345,6 +352,44 @@ See [Code of Conduct](CODE_OF_CONDUCT.md) for the standards by which we ask comm
 to abide.
 
 For technical information about contributing, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+# Fork Information
+
+This extension is a fork of the official [Kubernetes extension for VS Code](https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools).
+
+## Why a Fork?
+
+- The original extension focuses on core Kubernetes resources
+- This fork adds specialized support for Argo Workflows CRDs
+- Follows the pattern of other CRD-specific extensions (Tekton, Knative)
+
+## Modifications
+
+- ✨ Template reference navigation (`template:`, `templateRef`)
+- ✨ Parameter reference support (`{{inputs.parameters.*}}`)
+- ✨ Artifact reference support (`{{inputs/outputs.artifacts.*}}`)
+- ✨ Workflow variable support (`{{workflow.*}}`)
+- ✨ Helm template integration for Argo Workflows
+- 📝 Hover information for all Argo constructs
+
+For detailed feature documentation, see [README.argo.md](README.argo.md)
+
+## Contributing Back
+
+While this fork is maintained independently, features applicable to the core
+Kubernetes extension may be contributed back to the upstream project.
+
+# Copyright and License
+
+## Original Work
+Copyright (c) Microsoft Corporation and contributors
+https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools
+
+## Modifications
+Copyright (c) 2026 果物リン(FruitRiin)
+
+Both original and modified work are licensed under the Apache License 2.0.
+See the [LICENSE](LICENSE) file for details.
 
 # Acknowledgments
 

@@ -1,9 +1,9 @@
 {
     "name": "vscode-kubernetes-tools-argo",
-    "displayName": "Kubernetes (with Argo Workflows)",
-    "description": "Develop, deploy and debug Kubernetes applications with Argo Workflows support",
+    "displayName": "Kubernetes Tools (Argo Workflows Fork)",
+    "description": "Fork of vscode-kubernetes-tools with Argo Workflows support - develop, deploy and debug Kubernetes applications",
     "version": "1.3.29-argo.7",
-    "publisher": "local",
+    "publisher": "FruitRiin",
     "engines": {
         "vscode": "^1.108.0"
     },
@@ -1208,6 +1208,7 @@
             {
                 "id": "helm",
                 "aliases": [
+                    "Helm (Argo)",
                     "helm-template",
                     "helm"
                 ],
@@ -1339,6 +1340,10 @@
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/vscode-kubernetes-tools/vscode-kubernetes-tools"
-    }
+        "url": "https://github.com/fruitriin/vscode-kubernetes-tools-argo"
+    },
+    "bugs": {
+        "url": "https://github.com/fruitriin/vscode-kubernetes-tools-argo/issues"
+    },
+    "homepage": "https://github.com/fruitriin/vscode-kubernetes-tools-argo#readme"
 }
