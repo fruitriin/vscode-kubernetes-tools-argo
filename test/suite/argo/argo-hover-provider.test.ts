@@ -175,4 +175,99 @@ spec:
             }
         });
     });
+
+    suite('Helm Release hover', () => {
+        test('should return hover for .Release.Name in Helm template', async function() {
+            this.timeout(10000);
+
+            const sampleFile = path.resolve(__dirname, '../../../../samples/helm/templates/workflow.yaml');
+            const document = await vscode.workspace.openTextDocument(sampleFile);
+
+            // {{ .Release.Name }} を含む行を探す（コメント行を除外）
+            const text = document.getText();
+            const releaseMatch = text.match(/\{\{[^}]*\.Release\.Name/);
+            if (!releaseMatch) {
+                this.skip();
+            }
+
+            const releaseIndex = text.indexOf(releaseMatch[0]) + releaseMatch[0].indexOf('.Release.Name');
+            const position = document.positionAt(releaseIndex + 9); // "Name" の位置
+
+            const hover = await hoverProvider.provideHover(
+                document,
+                position,
+                new vscode.CancellationTokenSource().token
+            );
+
+            assert.ok(hover, 'Hover should be returned');
+
+            const content = hover.contents[0];
+            if (content instanceof vscode.MarkdownString) {
+                assert.ok(content.value.includes('Helm Release'), 'Should include Helm Release header');
+                assert.ok(content.value.includes('Name'), 'Should include property name');
+            }
+        });
+
+        test('should return hover for .Release.Namespace', async function() {
+            this.timeout(10000);
+
+            const sampleFile = path.resolve(__dirname, '../../../../samples/helm/templates/workflow.yaml');
+            const document = await vscode.workspace.openTextDocument(sampleFile);
+
+            // {{ .Release.Namespace }} を含む行を探す（コメント行を除外）
+            const text = document.getText();
+            const releaseMatch = text.match(/\{\{[^}]*\.Release\.Namespace/);
+            if (!releaseMatch) {
+                this.skip();
+            }
+
+            const releaseIndex = text.indexOf(releaseMatch[0]) + releaseMatch[0].indexOf('.Release.Namespace');
+            const position = document.positionAt(releaseIndex + 9); // "Namespace" の位置
+
+            const hover = await hoverProvider.provideHover(
+                document,
+                position,
+                new vscode.CancellationTokenSource().token
+            );
+
+            assert.ok(hover, 'Hover should be returned');
+
+            const content = hover.contents[0];
+            if (content instanceof vscode.MarkdownString) {
+                assert.ok(content.value.includes('Helm Release'), 'Should include Helm Release header');
+                assert.ok(content.value.includes('Namespace'), 'Should include property name');
+            }
+        });
+
+        test('should return hover for .Release.IsInstall in conditional', async function() {
+            this.timeout(10000);
+
+            const sampleFile = path.resolve(__dirname, '../../../../samples/helm/templates/workflow.yaml');
+            const document = await vscode.workspace.openTextDocument(sampleFile);
+
+            // {{- if .Release.IsInstall }} を含む行を探す（コメント行を除外）
+            const text = document.getText();
+            const releaseMatch = text.match(/\{\{[^}]*\.Release\.IsInstall/);
+            if (!releaseMatch) {
+                this.skip();
+            }
+
+            const releaseIndex = text.indexOf(releaseMatch[0]) + releaseMatch[0].indexOf('.Release.IsInstall');
+            const position = document.positionAt(releaseIndex + 9); // "IsInstall" の位置
+
+            const hover = await hoverProvider.provideHover(
+                document,
+                position,
+                new vscode.CancellationTokenSource().token
+            );
+
+            assert.ok(hover, 'Hover should be returned');
+
+            const content = hover.contents[0];
+            if (content instanceof vscode.MarkdownString) {
+                assert.ok(content.value.includes('Helm Release'), 'Should include Helm Release header');
+                assert.ok(content.value.includes('boolean'), 'Should include boolean type');
+            }
+        });
+    });
 });

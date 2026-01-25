@@ -309,3 +309,78 @@ data:
   multi-line: |-
     Name: {{ include "argo-workflow-sample.name" . }}
     Fullname: {{ include 'argo-workflow-sample.fullname' . }}
+
+---
+# =============================================================================
+# Helm .Release 参照 動作確認用サンプル
+# =============================================================================
+#
+# 【テスト方法】
+# 1. F5 で Extension Development Host を起動
+# 2. このファイルを開く
+# 3. .Release.xxx にカーソルを置いてホバー
+#
+# 【対応パターン】
+# ✅ .Release.Name       - リリース名
+# ✅ .Release.Namespace  - 名前空間
+# ✅ .Release.Service    - サービス名 (常に "Helm")
+# ✅ .Release.IsUpgrade  - アップグレード判定
+# ✅ .Release.IsInstall  - インストール判定
+# ✅ .Release.Revision   - リビジョン番号
+# =============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # -------------------------------------------------------------------------
+  # .Release.Name - リリース名
+  # ホバーで説明が表示されるはず
+  # -------------------------------------------------------------------------
+  name: {{ .Release.Name }}-release-test
+
+  # -------------------------------------------------------------------------
+  # .Release.Namespace - 名前空間
+  # -------------------------------------------------------------------------
+  namespace: {{ .Release.Namespace }}
+
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+
+  annotations:
+    # -------------------------------------------------------------------------
+    # .Release.Revision - リビジョン番号
+    # -------------------------------------------------------------------------
+    helm.sh/revision: "{{ .Release.Revision }}"
+
+data:
+  release-info: |
+    Name: {{ .Release.Name }}
+    Namespace: {{ .Release.Namespace }}
+    Service: {{ .Release.Service }}
+    Revision: {{ .Release.Revision }}
+
+---
+# =============================================================================
+# 条件分岐での .Release 使用パターン
+# =============================================================================
+{{- if .Release.IsInstall }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-install-only
+  namespace: {{ .Release.Namespace }}
+data:
+  message: "This ConfigMap is only created on initial install"
+{{- end }}
+
+---
+{{- if .Release.IsUpgrade }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-upgrade-only
+  namespace: {{ .Release.Namespace }}
+data:
+  message: "This ConfigMap is only created on upgrade"
+  previous-revision: "{{ sub .Release.Revision 1 }}"
+{{- end }}

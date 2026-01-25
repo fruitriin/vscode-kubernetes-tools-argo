@@ -156,3 +156,24 @@ export interface HelmDefineDefinition {
     /** ファイルURI */
     uri: vscode.Uri;
 }
+
+/**
+ * Helm Release 参照の情報
+ */
+export interface HelmReleaseReference {
+    /** プロパティ名 (例: "Name", "Namespace") */
+    property: HelmReleaseProperty;
+    /** 参照の位置 (.Release.Property 全体) */
+    range: vscode.Range;
+}
+
+/**
+ * Helm Release のプロパティ
+ */
+export type HelmReleaseProperty =
+    | 'Name'
+    | 'Namespace'
+    | 'Service'
+    | 'IsUpgrade'
+    | 'IsInstall'
+    | 'Revision';

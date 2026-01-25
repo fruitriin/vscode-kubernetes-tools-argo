@@ -20,8 +20,12 @@ import {
     findHelpersFilesForTemplate,
     findDefineDefinition
 } from './helm-include-parser';
+import {
+    findHelmReleaseReferenceAtPosition,
+    getReleasePropertyDescription
+} from './helm-release-parser';
 import { ArgoTemplateIndex } from './argo-template-index';
-import { TemplateReference, ParameterReference, HelmValuesReference, HelmIncludeReference } from './argo-types';
+import { TemplateReference, ParameterReference, HelmValuesReference, HelmIncludeReference, HelmReleaseReference } from './argo-types';
 
 /**
  * Argo Workflow の template/templateRef に対するホバー情報を提供
@@ -34,12 +38,7 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         position: vscode.Position,
         _token: vscode.CancellationToken
     ): Promise<vscode.Hover | undefined> {
-        // Argo Workflow YAML でなければスキップ
-        if (!isArgoWorkflowDocument(document)) {
-            return undefined;
-        }
-
-        // Helm テンプレートファイルの場合
+        // Helm テンプレートファイルの場合（Argo 以外のリソースでも Helm 機能をサポート）
         if (isHelmTemplate(document)) {
             // チャートをインデックス
             await this.templateIndex.indexHelmChartForFile(document.uri.fsPath);
@@ -50,11 +49,22 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
                 return await this.createValuesHover(document, valuesRef);
             }
 
+            // 0.5. Helm Release 参照をチェック ({{ .Release.xxx }})
+            const releaseRef = findHelmReleaseReferenceAtPosition(document, position);
+            if (releaseRef) {
+                return this.createReleaseHover(releaseRef);
+            }
+
             // 1. Helm include/template 参照をチェック ({{ include "xxx" . }})
             const includeRef = findHelmIncludeReferenceAtPosition(document, position);
             if (includeRef) {
                 return await this.createIncludeHover(document, includeRef);
             }
+        }
+
+        // Argo Workflow YAML でなければ以降の Argo 固有機能をスキップ
+        if (!isArgoWorkflowDocument(document)) {
+            return undefined;
         }
 
         // 1. パラメータ参照をチェック
@@ -511,5 +521,24 @@ export class ArgoHoverProvider implements vscode.HoverProvider {
         }
 
         return new vscode.Hover(md, includeRef.range);
+    }
+
+    /**
+     * Helm Release 参照 ({{ .Release.xxx }}) のホバー内容を生成
+     */
+    private createReleaseHover(releaseRef: HelmReleaseReference): vscode.Hover {
+        const info = getReleasePropertyDescription(releaseRef.property);
+
+        const md = new vscode.MarkdownString();
+        md.appendMarkdown(`**Helm Release: ${info.title}**\n\n`);
+        md.appendMarkdown(`\`.Release.${releaseRef.property}\`\n\n`);
+        md.appendMarkdown(`${info.description}\n\n`);
+        md.appendMarkdown(`**Type**: \`${info.valueType}\`\n\n`);
+
+        if (info.example) {
+            md.appendMarkdown(`**Example**: \`${info.example}\``);
+        }
+
+        return new vscode.Hover(md, releaseRef.range);
     }
 }
