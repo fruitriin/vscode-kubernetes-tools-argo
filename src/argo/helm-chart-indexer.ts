@@ -391,9 +391,10 @@ export class HelmChartIndexer implements vscode.Disposable {
                 }
                 resolved = true;
                 debugLog('pickChartForFile timeout - no chart found');
-                vscode.window.showWarningMessage(
-                    `Helm chart not found for file: ${filePath}. Argo template navigation may be limited.`
-                );
+                // 通知を表示しない（ユーザーリクエストにより削除）
+                // vscode.window.showWarningMessage(
+                //     `Helm chart not found for file: ${filePath}. Argo template navigation may be limited.`
+                // );
                 resolve();
             }, 3000);
         });
